@@ -146,6 +146,13 @@ void readEncoders(machine_status_packet_t *statuspacket, pendant_count_packet_t 
       //  i=0;
       countpacket->feedrate=i;
 
+      //adjust the rapid override with the spindle encoder 
+      i = countpacket->rapid_over;
+      i = i + (EncCount[2]-prev_EncCount[2]);//increment the rate by the delta count
+      //if(i<0)
+      //  i=0;
+      countpacket->rapid_over=i;      
+
       //Serial1.println("countpacket->feedrate: ");
       //Serial1.println(countpacket->feedrate);
 
@@ -178,7 +185,10 @@ void readEncoders(machine_status_packet_t *statuspacket, pendant_count_packet_t 
         break;
         case SOVER :
           countpacket->spindle_over = countpacket->spindle_over + (EncCount[0]-prev_EncCount[0]);//increment the axis by the delta count
-        break;                
+        break;
+        case ROVER :
+          countpacket->rapid_over = countpacket->rapid_over + (EncCount[0]-prev_EncCount[0]);//increment the axis by the delta count
+        break;                           
         default :
           //something wrong, do nothing with the count.
         break;                        

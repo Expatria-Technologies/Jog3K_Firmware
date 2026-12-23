@@ -176,6 +176,7 @@ typedef enum {
 enum msg_type_t {
     MachineMsg_None = 0,
 // 1-127 reserved for message string length
+    MachineMsg_Init = 128,
     MachineMsg_Comment = 252,
     MachineMsg_Overrides = 253,
     MachineMsg_WorkOffset = 254,
@@ -436,10 +437,10 @@ int32_t rapid_over;
 uint32_t buttons;
 float feedrate; 
 float spindle_rpm; 
-float x_axis;
-float y_axis;
-float z_axis;
-float a_axis;
+int32_t x_axis;
+int32_t y_axis;
+int32_t z_axis;
+int32_t a_axis;
 } pendant_count_packet_t;
 
 typedef struct

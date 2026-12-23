@@ -438,16 +438,16 @@ typedef struct __attribute__((packed)) {
 typedef struct __attribute__((packed)) {
 uint32_t uptime;
 jog_mode_t jog_mode;
-uint32_t feed_over;
-uint32_t spindle_over;
-uint32_t rapid_over;
+int32_t feed_over;
+int32_t spindle_over;
+int32_t rapid_over;
 uint32_t buttons;
 float feedrate; 
 float spindle_rpm; 
-float x_axis;
-float y_axis;
-float z_axis;
-float a_axis;
+int32_t x_axis;
+int32_t y_axis;
+int32_t z_axis;
+int32_t a_axis;
 } pendant_count_packet_t;
 
 typedef struct
@@ -476,6 +476,7 @@ enum CurrentJogAxis{
     A,
     FOVER,
     SOVER,
+    ROVER,
     NONE = 255,
 };
 

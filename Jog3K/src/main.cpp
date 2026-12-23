@@ -52,6 +52,7 @@ void periodic_task(void)
   prev_statuspacket = *statuspacket;
 
   countpacket->uptime = (uint32_t) (millis() / 250);
+}
 
 void setup() {
   //Setup Serial
@@ -229,8 +230,8 @@ void receive_data(void){
       //simulation_mode = 1;
     }
 
-    //if(simulation_mode)
-      //process_simulation_mode();
+    if(simulation_mode)
+      process_simulation_mode();
   
   }
 }
@@ -287,10 +288,10 @@ static void process_simulation_mode(void){
   //Serial1.println(statuspacket->jog_mode.value, HEX);
 
   //during simulation mode the status packet is updated in response to local operations.
-  //statuspacket->coordinate.x = countpacket->x_axis;
-  //statuspacket->coordinate.y = countpacket->y_axis;
-  //statuspacket->coordinate.z = countpacket->z_axis;
-  //statuspacket->coordinate.a = countpacket->a_axis;
+  statuspacket->coordinate.x = countpacket->x_axis;
+  statuspacket->coordinate.y = countpacket->y_axis;
+  statuspacket->coordinate.z = countpacket->z_axis;
+  statuspacket->coordinate.a = countpacket->a_axis;
 
   statuspacket->feed_override = countpacket->feed_over;
   statuspacket->spindle_override = countpacket->spindle_over;
