@@ -46,9 +46,9 @@ while idle need control.
 
 | | Alone | With SL1 | With SL2 |
 | --- | --- | --- | --- |
-| Wheel | Jog the selected axis | Select the axis | Spindle speed, 10 RPM per click |
+| Wheel | Jog the selected axis, see below | Select the axis | Spindle speed, 10 RPM per click |
 | Feed knob | Feed override, 1 % | Jog mode: fast, slow, step | Jog speed, 100 mm/min, or step, 1 mm |
-| Spindle knob | Spindle override, 1 % | Divide the speed or step by 1, 10, 100, 1000 | Rapid override 25, 50, 100 % |
+| Spindle knob | Spindle override, 1 % | Divide the jog speed and the step by 1, 10, 100, 1000 | Rapid override 25, 50, 100 % |
 | Press feed knob | Feed override 100 % | | |
 | Press spindle knob | Spindle override 100 % | | |
 | Halt | Reset | Reset | Reset |
@@ -61,7 +61,18 @@ while idle need control.
 | Raise, Lower | Jog Z+, Z- | Macro P3004, P3005 | Same as SL1 |
 
 Halt, hold and cycle start act when pressed, the other buttons when released. Arrow buttons jog while they are held, or
-move one step in step mode. The wheel jogs the same way as the Modulus pendant, and jogging stops 100 ms after the wheel does.
+move one step in step mode. Jogging with the wheel stops 100 ms after the wheel does.
+
+The jog mode also selects one of the three wheel styles of the Modulus pendant:
+
+| Mode | Modulus style | Distance per click | Feed |
+| --- | --- | --- | --- |
+| Fast | Velo | 1, 0.1, 0.01 or 0.001 mm | Follows the speed of the wheel. The speed on the display is reached at 10 clicks per second |
+| Slow | Cont | 1, 0.1, 0.01 or 0.001 mm | The same, but reaches the speed on the display sooner with larger steps |
+| Step | Step | The step on the display | 1000 mm/min, one move for every click |
+
+Hold SL1 and turn the spindle knob to change the distance per click in any mode. The bottom line of the display shows it
+for a moment. The wheel uses at most 10000 mm/min.
 
 Jogging uses millimetres, so the controller has to report in millimetres (`$13=0`).
 

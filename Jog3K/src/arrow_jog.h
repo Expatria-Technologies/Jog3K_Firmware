@@ -25,6 +25,7 @@ public:
     float amount;                // mm for step, mm/min otherwise
   };
 
+  static constexpr float STEP_FEED = 1000.0f;  // mm/min in step mode, also for the wheel
   static constexpr float LOOKAHEAD_S = 0.5f;
   static constexpr float SEGMENT_S = 0.1f;
 

@@ -371,6 +371,40 @@ static void test_wheel() {
   CHECK(b.take() == Sent{ "$J=G91 G21 Y0.1000 F1000.0" });
 }
 
+// The speed on the display limits the wheel in fast and slow, the step size is separate.
+static void test_wheel_modes() {
+  Bench b;
+  b.in.wheel_counts = 4;  // one click in 10 ms, faster than the reference speed
+  b.tick();
+  CHECK(b.take() == Sent{ "$J=G91 G21 X1.0000 F10000.0" });  // the most the wheel uses, 15000 is set
+  b.run(200);
+  b.take();
+
+  b.down(BTN_SL1);
+  b.in.feed_clicks = 1;
+  b.tick();
+  CHECK(std::string(b.display().message) == "Wheel 1.000 mm/click");
+  b.in.spindle_clicks = 1;
+  b.tick();
+  CHECK(std::string(b.display().message) == "Wheel 0.100 mm/click");
+  CHECK(b.display().jog_stepsize == 150);
+  b.up(BTN_SL1);
+  b.in.wheel_counts = 4;
+  b.tick();
+  CHECK(b.take() == Sent{ "$J=G91 G21 X0.1000 F150.0" });
+  b.run(200);
+  b.take();
+
+  b.down(BTN_SL2);
+  b.in.feed_clicks = 1;
+  b.tick();
+  b.up(BTN_SL2);
+  CHECK(b.display().jog_stepsize == 160);
+  b.in.wheel_counts = -4;
+  b.tick();
+  CHECK(b.take() == Sent{ "$J=G91 G21 X-0.1000 F160.0" });
+}
+
 static void test_halt() {
   Bench b;
   b.down(BTN_UP);
@@ -483,6 +517,7 @@ int main() {
   test_arrow_combinations();
   test_arrow_error();
   test_wheel();
+  test_wheel_modes();
   test_halt();
   test_link_loss();
   test_jog_format();

@@ -48,6 +48,7 @@ int main(int argc, char **argv) {
       sel.axis = 'X';
       sel.scale = scale;
       sel.step = steps[scale];
+      sel.max_feed = 1000;  // the Modulus default
       jog.reset(new WheelJog(rec, counts_per_click));
       rec.lines.push_back("S " + name);
     } else {

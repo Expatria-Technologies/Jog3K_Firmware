@@ -13,8 +13,8 @@
 class WheelJog {
 public:
   enum Mode : uint8_t {
-    STEP,  // one $J= per click, distance is exact while the wheel keeps moving
-    CONT,  // Jog3K "slow": feed follows wheel speed, scaled by the step size
+    STEP,  // Jog3K "step": one $J= per click, distance is exact while the wheel keeps moving
+    CONT,  // Jog3K "slow": feed follows wheel speed, reaching the limit sooner with larger steps
     VELO   // Jog3K "fast": feed follows wheel speed only
   };
 
@@ -28,11 +28,8 @@ public:
     char axis;       // 0 when no axis is selected
     uint8_t scale;   // 0 - 3 for the 0.001, 0.01, 0.1 and 1 mm steps
     float step;      // distance per click in mm
+    float max_feed;  // in mm/min, reached at 10 clicks per second or sooner. "Max jog feed" in Modulus
   };
-
-  // Jog feed at the reference wheel speed in mm/min. Modulus also uses it as the upper limit for
-  // every jog, so raising it raises both.
-  static constexpr float BASE_FEED = 1000.0f;
 
   WheelJog(Output &out, uint8_t counts_per_click) : out(out), counts_per_click(counts_per_click) {}
 
@@ -51,7 +48,7 @@ private:
   void dispatch(uint32_t now_ms, uint32_t dt_ms, int32_t counts, const Selection &sel);
   void drainSteps(uint32_t now_ms, const Selection &sel);
   int32_t clicks(int32_t counts);
-  void send(char axis, float distance, float feed);
+  void send(const Selection &sel, float distance, float feed);
   void cancel();
 
   Output &out;

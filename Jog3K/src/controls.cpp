@@ -1,3 +1,4 @@
+#include <math.h>
 #include <stdio.h>
 #include <string.h>
 
@@ -141,7 +142,7 @@ void Controls::pollControl(const PendantInput &in, const machine_status_t &statu
     if (status.mpg_control != control_before) {
       control_pending = false;
       last_input_ms = now;
-      show(status.mpg_control ? "Control is on" : "Control released");
+      show("");  // the display already shows who has control
     } else if (waited >= CONTROL_REPLY_MS) {
       control_pending = false;
       last_input_ms = now;
@@ -273,6 +274,9 @@ void Controls::pollKnobs(const PendantInput &in, const machine_status_t &status)
   const int32_t clicks = select_counts / WHEEL_COUNTS_PER_CLICK;
   select_counts %= WHEEL_COUNTS_PER_CLICK;
 
+  const uint8_t old_mode = jog_mode.mode;
+  const float old_step = wheelStep();
+
   if (in.buttons & bit(BTN_SL1)) {
     axis = wrap(axis + clicks, NUMBER_OF_AXES);
     jog_mode.mode = wrap(jog_mode.mode + in.feed_clicks, NUM_JOGMODES);
@@ -295,6 +299,14 @@ void Controls::pollKnobs(const PendantInput &in, const machine_status_t &status)
     overrideClicks(in.spindle_clicks, RT_SPINDLE_PLUS_1, RT_SPINDLE_MINUS_1);
   }
 
+  // Only step mode has the wheel's step at the top of the display, the others show their speed there.
+  if (jog_mode.mode != old_mode || wheelStep() != old_step) {
+    char text[sizeof(message)];
+    const uint16_t um = lroundf(wheelStep() * 1000);
+    snprintf(text, sizeof(text), "Wheel %u.%03u mm/click", um / 1000u, um % 1000u);
+    show(text);
+  }
+
   // A running spindle follows the new speed, a stopped one uses it at the next start.
   if (rpm_changed && status.spindle_on && status.mpg_control && status.machine_state == STATE_IDLE &&
       now - rpm_sent_ms >= RPM_INTERVAL_MS) {
@@ -309,6 +321,12 @@ void Controls::pollKnobs(const PendantInput &in, const machine_status_t &status)
 float Controls::jogAmount() const {
   static const float divisor[NUM_JOG_MODIFIERS] = { 1, 10, 100, 1000 };
   return jog_base[jog_mode.mode] / divisor[jog_mode.modifier];
+}
+
+/// Distance per wheel click in mm.
+float Controls::wheelStep() const {
+  static const float increment[NUM_JOG_MODIFIERS] = { 1.0f, 0.1f, 0.01f, 0.001f };
+  return jog_mode.mode == JOGMODE_STEP ? jogAmount() : increment[jog_mode.modifier];
 }
 
 void Controls::pollJog(const PendantInput &in, const machine_status_t &status) {
@@ -343,12 +361,12 @@ void Controls::pollJog(const PendantInput &in, const machine_status_t &status) {
   arrows.poll(req, status, allowed);
 
   static const WheelJog::Mode mode[NUM_JOGMODES] = { WheelJog::VELO, WheelJog::CONT, WheelJog::STEP };
-  static const float increment[NUM_JOG_MODIFIERS] = { 1.0f, 0.1f, 0.01f, 0.001f };
   WheelJog::Selection sel;
   sel.mode = mode[jog_mode.mode];
   sel.axis = "XYZ"[axis];
   sel.scale = NUM_JOG_MODIFIERS - 1 - jog_mode.modifier;
-  sel.step = req.step ? req.amount : increment[jog_mode.modifier];
+  sel.step = wheelStep();
+  sel.max_feed = req.step ? ArrowJog::STEP_FEED : jogAmount();
   // A held arrow blocks the wheel. It must not cancel the arrow's jog, stop() only cancels its own.
   wheel.poll(now, counts, sel, allowed && !pressed);
 }

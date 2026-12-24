@@ -80,6 +80,7 @@ private:
   bool mayCommand(const machine_status_t &status, bool in_alarm = false);
   void stopJogs(const machine_status_t &status);
   float jogAmount() const;
+  float wheelStep() const;
   void show(const char *text);
 
   // WheelJog::Output and ArrowJog::Output
