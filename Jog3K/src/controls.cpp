@@ -61,6 +61,12 @@ bool moving(const machine_status_t &status) {
 void Controls::show(const char *text) {
   snprintf(message, sizeof(message), "%s", text);
   message_ms = now;
+  message_stays = false;
+}
+
+void Controls::announce(const char *text) {
+  show(text);
+  message_stays = true;
 }
 
 void Controls::jog(char axis, float distance, float feed) {
@@ -385,14 +391,17 @@ void Controls::poll(uint32_t now_ms, const PendantInput &in, const machine_statu
   if (connected)
     pollJog(in, status);
 
-  if (message[0] && now - message_ms >= MESSAGE_MS)
+  if (message_stays && in.buttons)
+    message[0] = '\0';
+  if (message[0] && !message_stays && now - message_ms >= MESSAGE_MS)
     message[0] = '\0';
 }
 
 void Controls::onError(uint8_t code) {
   arrows.onError();
-  snprintf(message, sizeof(message), "Error %u", code);
-  message_ms = now;
+  char text[sizeof(message)];
+  snprintf(text, sizeof(text), "Error %u", code);
+  show(text);
 }
 
 void Controls::describe(machine_status_t &status) const {

@@ -416,6 +416,16 @@ static size_t limitedWrite(const uint8_t *data, size_t len) {
   return len;
 }
 
+static void test_announcement() {
+  Bench b;
+  b.controls.announce("Start: power on");
+  b.run(5000);
+  CHECK(std::string(b.display().message) == "Start: power on");
+  b.press(BTN_FLOOD);
+  b.run(50);
+  CHECK(b.display().message[0] == '\0');
+}
+
 static void test_tx_queue() {
   TxQueue tx;
   tx.line("$J=one");
@@ -459,6 +469,7 @@ int main() {
   test_wheel();
   test_halt();
   test_link_loss();
+  test_announcement();
   test_tx_queue();
   printf("%s\n", failures ? "FAILED" : "all control tests passed");
   return failures != 0;

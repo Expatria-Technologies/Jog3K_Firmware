@@ -37,18 +37,48 @@ HELP = """Commands:
   help, quit"""
 
 
+class ConnectionLost(Exception):
+    """The pendant's serial port failed. The pendant restarted, lost power or was unplugged."""
+
+
 class SerialPort:
     def __init__(self, name):
+        self.name = name
+        self.port = None
+        self.open()
+
+    def open(self):
         import serial
 
-        self.name = name
-        self.port = serial.Serial(name, 115200, timeout=0, write_timeout=1)
+        self.port = serial.Serial(self.name, 115200, timeout=0, write_timeout=1)
 
     def read(self):
-        return self.port.read(4096)
+        try:
+            return self.port.read(4096)
+        except OSError as e:  # includes serial.SerialException
+            raise ConnectionLost(e) from e
 
     def write(self, data):
-        self.port.write(data)
+        try:
+            self.port.write(data)
+        except OSError as e:
+            raise ConnectionLost(e) from e
+
+    def reopen(self):
+        """Waits until the pendant is back. It may have another port name then."""
+        try:
+            self.port.close()
+        except OSError:
+            pass
+        while True:
+            time.sleep(0.2)
+            try:
+                self.open()
+                return
+            except OSError:
+                ports = pendant_ports()
+                if len(ports) == 1:
+                    self.name = ports[0]
 
     def close(self):
         self.port.close()
@@ -97,7 +127,7 @@ class Session:
         self.show_polls = False
         self.quiet = False
         self.sim = GrblSim(write=link.write, on_message=self._print)
-        self.start = self.last = time.monotonic()
+        self.start = self.last = self.heard = time.monotonic()
 
     def _print(self, message):
         report = not message.from_pendant and message.text.startswith("<")
@@ -113,9 +143,21 @@ class Session:
         self.last = now
         data = self.link.read()
         if data:
+            self.heard = now
             self.sim.receive(data)
         else:
             time.sleep(0.002)
+
+    def reconnect(self, error):
+        """Reports a lost connection and waits for the pendant."""
+        lost = time.monotonic()
+        print(f"{lost - self.start:9.3f} CONNECTION LOST, {(lost - self.heard) * 1000:.0f} ms after the last data from "
+              f"the pendant\n          {error}\n          Waiting for the pendant, Ctrl+C ends the test ...")
+        self.link.reopen()
+        self.last = self.heard = time.monotonic()
+        print(f"{self.last - self.start:9.3f} Connected to {self.link.name} again after {self.last - lost:.1f} s. "
+              "If the pendant restarted, the bottom line\n          of its display shows the reason until a "
+              "button is pressed.")
 
     def run(self, seconds):
         end = time.monotonic() + seconds
@@ -181,13 +223,18 @@ def interactive(session):
     threading.Thread(target=lambda: [lines.put(line) for line in sys.stdin], daemon=True).start()
     print(HELP)
     while True:
-        session.poll()
+        try:
+            session.poll()
+        except ConnectionLost as e:
+            session.reconnect(e)
         while not lines.empty():
             line = lines.get()
             if line.strip() == "quit":
                 return
             try:
                 command(session, line)
+            except ConnectionLost as e:
+                session.reconnect(e)
             except ValueError as e:
                 print(f"Not understood: {e}")
 
@@ -495,14 +542,24 @@ class Check:
             except Failed as e:
                 failed += 1
                 print(f"  FAIL: {e}")
+            except ConnectionLost as e:
+                failed += 1
+                print("  FAIL: the connection was lost")
+                self.session.reconnect(e)
         print(f"{len(self.STEPS) - failed} of {len(self.STEPS)} checks passed")
         return failed == 0
+
+
+def pendant_ports():
+    from serial.tools import list_ports
+
+    return [p.device for p in list_ports.comports() if p.vid == RASPBERRY_PI_VID]
 
 
 def find_port():
     from serial.tools import list_ports
 
-    ports = [p.device for p in list_ports.comports() if p.vid == RASPBERRY_PI_VID]
+    ports = pendant_ports()
     if len(ports) != 1:
         found = ", ".join(p.device for p in list_ports.comports()) or "none"
         sys.exit(f"Found {len(ports)} pendants, choose a port with --port. Serial ports: {found}")

@@ -21,6 +21,16 @@ Clone with `git clone --recurse-submodules`, or run `git submodule update --init
 Add `-t upload` to flash. The USB role is fixed when compiling. As USB host the pendant is powered by the bridge.
 Debug output is on GPIO 0, 115200 baud, transmit only.
 
+After each start the bottom line of the display shows the reason until a button is pressed:
+
+| Display | Meaning |
+| --- | --- |
+| `Start: power on` | Power was switched on, or the supply dropped too low. The RP2040 cannot tell which |
+| `Start: reset pin` | The RUN pin was pulled low |
+| `Start: hang` | The firmware stopped for 2 seconds and the watchdog restarted it |
+| `Crash 0: 1000abcd` | The firmware crashed on core 0 or 1, at this address. Look it up in `firmware.elf` with `arm-none-eabi-addr2line` |
+| `Start: software` | Restarted after flashing or by the debugger |
+
 Hold SL1 while switching on to test the LEDs: they light one by one, with their names on the display.
 
 ## Taking control
@@ -76,6 +86,8 @@ With a pendant flashed with the USB device build and connected to a PC (Python 3
     pip install -r Python_Host/requirements.txt
     python Python_Host/jog3k_test.py            # shows all messages, type help for faults to simulate
     python Python_Host/jog3k_test.py --check    # asks for each action and reports pass or fail
+
+If the pendant's port disappears, the app says when, waits for it to return and carries on.
 
 Without a pendant, on Linux or macOS: `make -C Jog3K/test/host`. This tests the control logic, compares wheel jogs with
 messages recorded from the Modulus code, and runs the same `--check` against the firmware's message code on the PC.

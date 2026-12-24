@@ -7,6 +7,7 @@
 #include "controls.h"
 #include "grbl_link.h"
 #include "inputs.h"
+#include "restart.h"
 #include "usb_link.h"
 
 // Core 0 handles USB, the messages and all inputs. Core 1 only draws the display and the LEDs, so
@@ -15,6 +16,7 @@
 static const uint32_t CONTROLS_MS = 10;
 static const uint32_t DISPLAY_MS = 50;
 static const uint32_t LED_TEST_MS = 500;
+static const uint32_t WATCHDOG_MS = 2000;
 
 static Controls controls(grblLink);
 
@@ -28,16 +30,23 @@ void setup() {
   Serial1.begin(115200);
   Serial1.println("Jog3K serial debug");
 
+  char reason[sizeof(machine_status_t::message)];
+  restartReason(reason, sizeof(reason));
+  Serial1.println(reason);
+  controls.announce(reason);
+
   init_inputs();
   grblLink.begin();
   usbLinkBegin();
   inputs_ready = true;
+  rp2040.wdt_begin(WATCHDOG_MS);
 }
 
 void loop() {
   static PendantInput input = {};
   static uint32_t last_ms = 0;
 
+  rp2040.wdt_reset();
   grblLink.poll(millis());
 
   const uint32_t now = millis();

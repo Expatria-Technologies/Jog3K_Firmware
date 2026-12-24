@@ -61,6 +61,9 @@ public:
   /// The controller answered error:<code>.
   void onError(uint8_t code);
 
+  /// Shows a message until a button is pressed or there is something else to show.
+  void announce(const char *text);
+
   /// Adds the pendant's own selections and message to the status for the display.
   void describe(machine_status_t &status) const;
 
@@ -118,6 +121,7 @@ private:
 
   char message[sizeof(machine_status_t::message)] = "";
   uint32_t message_ms = 0;
+  bool message_stays = false;  // until a button is pressed
 };
 
 #endif
