@@ -30,7 +30,7 @@ bool ArrowJog::sendSegment(float distance) {
     if (current.dir[i])
       moves[n++] = { AXES[i], current.dir[i] * per_axis };
 
-  formatJog(line, sizeof(line), moves, n, current.step ? WheelJog::BASE_FEED : current.amount);
+  formatJog(line, sizeof(line), moves, n, current.step ? STEP_FEED : current.amount);
   return out.jogLine(line);
 }
 

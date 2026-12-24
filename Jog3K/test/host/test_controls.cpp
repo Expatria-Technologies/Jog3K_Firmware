@@ -72,8 +72,9 @@ static void test_plain_buttons() {
 
 static void test_shifted_buttons() {
   const struct { Button b; Sent sent; } table[] = {
-    { BTN_UP, { "0xB0" } },   { BTN_DOWN, { "0xB1" } },  { BTN_LEFT, { "0xB2" } }, { BTN_RIGHT, { "0xB3" } },
-    { BTN_RAISE, { "0xB4" } }, { BTN_LOWER, { "0xB5" } }, { BTN_HOME, { "0xB6" } }, { BTN_HALT, { "0x18" } },
+    { BTN_UP, { "G65 P3000" } },    { BTN_DOWN, { "G65 P3001" } },  { BTN_LEFT, { "G65 P3002" } },
+    { BTN_RIGHT, { "G65 P3003" } }, { BTN_RAISE, { "G65 P3004" } }, { BTN_LOWER, { "G65 P3005" } },
+    { BTN_HOME, { "G65 P3006" } },  { BTN_HALT, { "0x18" } },
     { BTN_HOLD, {} },          { BTN_CYCLE_START, {} },   { BTN_SPINDLE, {} },      { BTN_MIST, {} },
     { BTN_FLOOD, {} },         { BTN_FEED_RESET, {} },    { BTN_SPINDLE_RESET, {} },
   };
@@ -204,8 +205,10 @@ static void test_control_timeout() {
   b.status.machine_state = STATE_CYCLE;  // waits for motion to finish
   b.run(5000);
   CHECK(b.take().empty());
-  b.status.machine_state = STATE_IDLE;
-  b.tick();
+  b.status.machine_state = STATE_IDLE;  // and only counts from there, a macro may go on after a dwell
+  b.run(29900);
+  CHECK(b.take().empty());
+  b.run(200);
   CHECK(b.take() == Sent{ "0x8B" });
   b.status.mpg_control = false;
   b.run(40000);
@@ -236,23 +239,24 @@ static void test_knobs() {
   b.up(BTN_SL1);
 
   b.down(BTN_SL2);
-  b.in.spindle_clicks = -1;
+  b.in.feed_clicks = -1;
   b.tick();
-  b.in.spindle_clicks = -1;
+  b.in.feed_clicks = -1;
   b.tick();
-  b.in.spindle_clicks = -1;  // already at the lowest level
+  b.in.feed_clicks = -1;  // already at the lowest level
   b.tick();
-  b.in.spindle_clicks = 2;
+  b.in.feed_clicks = 2;
   b.tick();
   CHECK((b.take() == Sent{ "0x96", "0x97", "0x95" }));
   b.in.wheel_counts = 8;
-  b.in.feed_clicks = 1;
+  b.in.spindle_clicks = 1;
   b.tick();
-  CHECK(b.display().spindle_rpm == 1020);
-  CHECK(b.display().jog_stepsize == 15100);
+  CHECK(b.display().spindle_rpm == 1100);
+  CHECK(b.display().jog_stepsize == 15200);
+  CHECK(b.take().empty());
   b.up(BTN_SL2);
   b.press(BTN_SPINDLE);
-  CHECK(b.take() == Sent{ "M3 S1020" });
+  CHECK(b.take() == Sent{ "M3 S1100" });
 }
 
 static void test_running_spindle() {
@@ -260,13 +264,13 @@ static void test_running_spindle() {
   b.status.spindle_on = true;
   b.down(BTN_SL2);
   for (int i = 0; i < 40; i++) {
-    b.in.wheel_counts = 4;
+    b.in.spindle_clicks = 1;
     b.tick();
   }
   b.run(300);
   const Sent sent = b.take();
   CHECK(sent.size() >= 2 && sent.size() <= 4);
-  CHECK(!sent.empty() && sent.back() == "S1400");
+  CHECK(!sent.empty() && sent.back() == "S5000");
   b.up(BTN_SL2);
   b.press(BTN_SPINDLE);
   CHECK(b.take() == Sent{ "M5" });
@@ -368,6 +372,52 @@ static void test_wheel() {
   CHECK(b.take() == Sent{ "$J=G91 G21 Y0.1000 F1000.0" });
 }
 
+// The speed on the display limits the wheel in fast and slow, the step size is separate.
+static void test_wheel_modes() {
+  Bench b;
+  b.in.wheel_counts = 4;  // one click in 10 ms, faster than the reference speed
+  b.tick();
+  CHECK(b.take() == Sent{ "$J=G91 G21 X1.0000 F1000.0" });  // the first click, speed still unknown
+  b.run(300);
+  b.take();
+
+  b.down(BTN_SL1);
+  b.in.feed_clicks = 1;
+  b.tick();
+  CHECK(std::string(b.display().message) == "Wheel 1.000 mm/click");
+  b.in.spindle_clicks = 1;
+  b.tick();
+  CHECK(std::string(b.display().message) == "Wheel 0.100 mm/click");
+  CHECK(b.display().jog_stepsize == 150);
+  b.up(BTN_SL1);
+  b.in.wheel_counts = 4;  // was not turned with SL1 held, jogs at once
+  b.tick();
+  CHECK(b.take() == Sent{ "$J=G91 G21 X0.1000 F100.0" });
+  b.run(200);
+  b.take();
+
+  b.down(BTN_SL2);
+  b.in.wheel_counts = 4;
+  b.tick();
+  CHECK(b.display().jog_stepsize == 160);
+
+  // Still turning when SL2 is released: no jog until the wheel has rested
+  b.up(BTN_SL2);
+  for (int i = 0; i < 50; i++) {
+    b.in.wheel_counts = 4;
+    b.tick();
+  }
+  b.run(200);
+  b.in.wheel_counts = 4;
+  b.tick();
+  CHECK(b.take().empty());
+  CHECK(b.display().jog_stepsize == 160);
+  b.run(250);
+  b.in.wheel_counts = -4;
+  b.tick();
+  CHECK(b.take() == Sent{ "$J=G91 G21 X-0.1000 F100.0" });
+}
+
 static void test_halt() {
   Bench b;
   b.down(BTN_UP);
@@ -413,6 +463,32 @@ static size_t limitedWrite(const uint8_t *data, size_t len) {
   return len;
 }
 
+// The firmware has no %f, so it formats numbers itself. The result has to be the same.
+static void test_jog_format() {
+  const float values[] = { 0, 0.0001f, 0.00004f, 0.03125f, 0.09996f, 0.99996f, 1, 9.99995f, 100.1f, 1234.5678f, 15000 };
+  for (float v : values)
+    for (float distance : { v, -v }) {
+      if (distance < 0 && v < 0.00005f)
+        continue;
+      const JogMove move = { 'X', distance };
+      char line[64], expected[64];
+      const size_t len = formatJog(line, sizeof(line), &move, 1, v);
+      snprintf(expected, sizeof(expected), "$J=G91 G21 X%.4f F%.1f", distance == 0 ? 0.0 : distance, v);
+      CHECK(std::string(line) == expected);
+      CHECK(len == std::string(line).size());
+    }
+}
+
+static void test_announcement() {
+  Bench b;
+  b.controls.announce("Crash: hang");
+  b.run(5000);
+  CHECK(std::string(b.display().message) == "Crash: hang");
+  b.press(BTN_FLOOD);
+  b.run(50);
+  CHECK(b.display().message[0] == '\0');
+}
+
 static void test_tx_queue() {
   TxQueue tx;
   tx.line("$J=one");
@@ -454,8 +530,11 @@ int main() {
   test_arrow_combinations();
   test_arrow_error();
   test_wheel();
+  test_wheel_modes();
   test_halt();
   test_link_loss();
+  test_jog_format();
+  test_announcement();
   test_tx_queue();
   printf("%s\n", failures ? "FAILED" : "all control tests passed");
   return failures != 0;

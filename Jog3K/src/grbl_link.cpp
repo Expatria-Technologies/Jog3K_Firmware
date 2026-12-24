@@ -111,7 +111,8 @@ void GrblLink::poll(uint32_t now_ms) {
 
   usbLinkTask();
 
-  const bool usb = usbLinkConnected();
+  current.usb_state = usbLinkState();
+  const bool usb = current.usb_state == USB_READY;
   if (usb != usb_connected) {
     usb_connected = usb;
     disconnect();

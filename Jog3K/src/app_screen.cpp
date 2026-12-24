@@ -74,12 +74,13 @@ void redraw_screen() {
 }
 
 /// Prints one line in the built-in font over whatever was there before.
-static void printLine(int16_t x, int16_t y, size_t chars, const char *text) {
+static void printLine(int16_t x, int16_t y, size_t chars, const char *text, uint16_t color = WHITE,
+                      uint16_t background = BLACK) {
   char line[INFO_CHARS + 1];
   snprintf(line, sizeof(line), "%-*.*s", (int)chars, (int)chars, text);
   gfx.setFont();
   gfx.setTextSize(1);
-  gfx.setTextColor(WHITE, BLACK);
+  gfx.setTextColor(color, background);
   gfx.setCursor(x, y);
   gfx.print(line);
 }
@@ -219,21 +220,38 @@ static void drawOverrides(const machine_status_t &status, bool all) {
   spindle_override_display.draw(status.spindle_override, all);
 }
 
+static const char *usbText(usb_state_t state) {
+  switch (state) {
+    case USB_NO_DEVICE: return "USB: no bridge found";
+    case USB_NO_SIGNAL: return "USB: nothing from PC";
+    case USB_NOT_READY: return "USB: setup unfinished";
+    case USB_PORT_CLOSED: return "USB ok, port not open";
+    default: return "Starting";
+  }
+}
+
 // The bottom line shows messages from the controls, otherwise who has control.
 static void drawInfo(const machine_status_t &status, bool all) {
   static char shown[INFO_CHARS + 1];
+  static const char CONTROL[] = " CONTROL ";
   char text[INFO_CHARS + 1];
+  bool control = false;
 
   if (status.message[0])
     snprintf(text, sizeof(text), "%s", status.message);
+  else if (status.usb_state != USB_READY)
+    snprintf(text, sizeof(text), "%s", usbText(status.usb_state));
   else if (status.machine_state == STATE_DISCONNECTED)
     snprintf(text, sizeof(text), "No reply from grblHAL");
-  else
-    snprintf(text, sizeof(text), "%-10s Rapid %3u%%", status.mpg_control ? "CONTROL" : "No control",
-             status.rapid_override);
+  else {
+    control = status.mpg_control;
+    snprintf(text, sizeof(text), "%-10s Rapid %3u%%", control ? CONTROL : "No control", status.rapid_override);
+  }
 
   if (all || strcmp(text, shown)) {
     printLine(0, INFO_Y, INFO_CHARS, text);
+    if (control)
+      printLine(0, INFO_Y, sizeof(CONTROL) - 1, CONTROL, BLACK, GREEN);
     strcpy(shown, text);
   }
 }

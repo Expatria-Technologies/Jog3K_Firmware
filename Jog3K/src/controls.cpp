@@ -1,3 +1,4 @@
+#include <math.h>
 #include <stdio.h>
 #include <string.h>
 
@@ -9,10 +10,11 @@ const uint32_t CONTROL_REPLY_MS = 1000;
 const uint32_t MESSAGE_MS = 2500;
 const uint32_t RPM_INTERVAL_MS = 200;
 const uint32_t RAPID_SETTLE_MS = 500;  // time for a report to show the rapid override just sent
-const int32_t RPM_PER_CLICK = 10;
+const uint32_t WHEEL_REST_MS = 250;    // the wheel has to rest this long after a selection before it jogs
+const int32_t RPM_PER_CLICK = 100;
 const int32_t MAX_RPM = 60000;
 
-// SL2 with the feed knob, for each jog mode
+// SL2 with the wheel, for each jog mode
 const float JOG_BASE_STEP[NUM_JOGMODES] = { 100, 100, 1 };
 const float JOG_BASE_MIN[NUM_JOGMODES] = { 100, 100, 1 };
 const float JOG_BASE_MAX[NUM_JOGMODES] = { 30000, 30000, 10 };
@@ -21,7 +23,7 @@ constexpr uint32_t bit(Button b) { return 1u << b; }
 
 const uint32_t SELECT_BUTTONS = bit(BTN_SL1) | bit(BTN_SL2);
 
-// Selected with SL1 or SL2 held, in the order of the old MACRO... action codes
+// Selected with SL1 or SL2 held. Added to FIRST_MACRO for the number of the macro file.
 int8_t macroFor(Button b) {
   switch (b) {
     case BTN_UP: return 0;
@@ -61,6 +63,12 @@ bool moving(const machine_status_t &status) {
 void Controls::show(const char *text) {
   snprintf(message, sizeof(message), "%s", text);
   message_ms = now;
+  message_stays = false;
+}
+
+void Controls::announce(const char *text) {
+  show(text);
+  message_stays = true;
 }
 
 void Controls::jog(char axis, float distance, float feed) {
@@ -123,7 +131,9 @@ void Controls::pollControl(const PendantInput &in, const machine_status_t &statu
   } else if (!(in.buttons & SELECT_BUTTONS))
     chord = false;
 
-  if (in.buttons || in.wheel_counts || in.feed_clicks || in.spindle_clicks)
+  // Motion counts as use: a macro can be idle for a moment between two moves, and grblHAL would drop
+  // the rest of it if control were released there.
+  if (in.buttons || in.wheel_counts || in.feed_clicks || in.spindle_clicks || moving(status))
     last_input_ms = now;
 
   // 0x8B is a toggle, so nothing is sent again until its result is known. grblHAL reports |MPG:
@@ -133,7 +143,7 @@ void Controls::pollControl(const PendantInput &in, const machine_status_t &statu
     if (status.mpg_control != control_before) {
       control_pending = false;
       last_input_ms = now;
-      show(status.mpg_control ? "Control is on" : "Control released");
+      show("");  // the display already shows who has control
     } else if (waited >= CONTROL_REPLY_MS) {
       control_pending = false;
       last_input_ms = now;
@@ -142,7 +152,7 @@ void Controls::pollControl(const PendantInput &in, const machine_status_t &statu
       control_report_asked = true;
       port.realtime(RT_STATUS_ALL);
     }
-  } else if (status.mpg_control && !moving(status) && now - last_input_ms >= CONTROL_TIMEOUT_MS) {
+  } else if (status.mpg_control && now - last_input_ms >= CONTROL_TIMEOUT_MS) {
     stopJogs(status);
     sendControlToggle(status);
   }
@@ -178,8 +188,13 @@ void Controls::onPress(Button b, bool shifted, const machine_status_t &status) {
 void Controls::onRelease(Button b, bool shifted, const machine_status_t &status) {
   if (shifted) {
     const int8_t macro = macroFor(b);
-    if (macro >= 0 && mayCommand(status))
-      port.realtime(RT_MACRO_0 + macro);
+    if (macro >= 0 && mayCommand(status)) {
+      char line[16];
+      snprintf(line, sizeof(line), "G65 P%u", FIRST_MACRO + macro);
+      port.line(line);
+      snprintf(line, sizeof(line), "Macro P%u", FIRST_MACRO + macro);
+      show(line);
+    }
     return;
   }
 
@@ -260,26 +275,37 @@ void Controls::pollKnobs(const PendantInput &in, const machine_status_t &status)
   const int32_t clicks = select_counts / WHEEL_COUNTS_PER_CLICK;
   select_counts %= WHEEL_COUNTS_PER_CLICK;
 
+  const uint8_t old_mode = jog_mode.mode;
+  const float old_step = wheelStep();
+
   if (in.buttons & bit(BTN_SL1)) {
     axis = wrap(axis + clicks, NUMBER_OF_AXES);
     jog_mode.mode = wrap(jog_mode.mode + in.feed_clicks, NUM_JOGMODES);
     jog_mode.modifier = wrap(jog_mode.modifier + in.spindle_clicks, NUM_JOG_MODIFIERS);
 
   } else if (in.buttons & bit(BTN_SL2)) {
-    if (clicks) {
-      rpm = limit<int32_t>(rpm + clicks * RPM_PER_CLICK, 0, MAX_RPM);
+    if (in.spindle_clicks) {
+      rpm = limit<int32_t>(rpm + in.spindle_clicks * RPM_PER_CLICK, 0, MAX_RPM);
       rpm_changed = true;
       rpm_changed_ms = now;
     }
     float &base = jog_base[jog_mode.mode];
-    base = limit(base + in.feed_clicks * JOG_BASE_STEP[jog_mode.mode], JOG_BASE_MIN[jog_mode.mode],
+    base = limit(base + clicks * JOG_BASE_STEP[jog_mode.mode], JOG_BASE_MIN[jog_mode.mode],
                  JOG_BASE_MAX[jog_mode.mode]);
-    if (in.spindle_clicks && connected)
-      changeRapid(in.spindle_clicks, status);
+    if (in.feed_clicks && connected)
+      changeRapid(in.feed_clicks, status);
 
   } else if (connected) {
     overrideClicks(in.feed_clicks, RT_FEED_PLUS_1, RT_FEED_MINUS_1);
     overrideClicks(in.spindle_clicks, RT_SPINDLE_PLUS_1, RT_SPINDLE_MINUS_1);
+  }
+
+  // Only step mode has the wheel's step at the top of the display, the others show their speed there.
+  if (jog_mode.mode != old_mode || wheelStep() != old_step) {
+    char text[sizeof(message)];
+    const uint16_t um = lroundf(wheelStep() * 1000);
+    snprintf(text, sizeof(text), "Wheel %u.%03u mm/click", um / 1000u, um % 1000u);
+    show(text);
   }
 
   // A running spindle follows the new speed, a stopped one uses it at the next start.
@@ -296,6 +322,12 @@ void Controls::pollKnobs(const PendantInput &in, const machine_status_t &status)
 float Controls::jogAmount() const {
   static const float divisor[NUM_JOG_MODIFIERS] = { 1, 10, 100, 1000 };
   return jog_base[jog_mode.mode] / divisor[jog_mode.modifier];
+}
+
+/// Distance per wheel click in mm.
+float Controls::wheelStep() const {
+  static const float increment[NUM_JOG_MODIFIERS] = { 1.0f, 0.1f, 0.01f, 0.001f };
+  return jog_mode.mode == JOGMODE_STEP ? jogAmount() : increment[jog_mode.modifier];
 }
 
 void Controls::pollJog(const PendantInput &in, const machine_status_t &status) {
@@ -318,7 +350,14 @@ void Controls::pollJog(const PendantInput &in, const machine_status_t &status) {
   const bool pressed = req.dir[0] || req.dir[1] || req.dir[2];
   const bool allowed = status.mpg_control && !control_pending &&
                        (status.machine_state == STATE_IDLE || status.machine_state == STATE_JOG);
-  const int32_t counts = shift ? 0 : in.wheel_counts;
+  // Turning on for a moment after releasing SL1 or SL2 must not move the machine.
+  if (in.wheel_counts)
+    wheel_turned_ms = now;
+  if (shift)
+    wheel_selects = true;
+  else if (now - wheel_turned_ms >= WHEEL_REST_MS)
+    wheel_selects = false;
+  const int32_t counts = wheel_selects ? 0 : in.wheel_counts;
 
   if (!status.mpg_control && !control_pending && (pressed || counts))
     show("Press SL1+SL2 first");
@@ -329,13 +368,11 @@ void Controls::pollJog(const PendantInput &in, const machine_status_t &status) {
   }
   arrows.poll(req, status, allowed);
 
-  static const WheelJog::Mode mode[NUM_JOGMODES] = { WheelJog::VELO, WheelJog::CONT, WheelJog::STEP };
-  static const float increment[NUM_JOG_MODIFIERS] = { 1.0f, 0.1f, 0.01f, 0.001f };
   WheelJog::Selection sel;
-  sel.mode = mode[jog_mode.mode];
+  sel.mode = req.step ? WheelJog::STEP : WheelJog::VELOCITY;
   sel.axis = "XYZ"[axis];
-  sel.scale = NUM_JOG_MODIFIERS - 1 - jog_mode.modifier;
-  sel.step = req.step ? req.amount : increment[jog_mode.modifier];
+  sel.step = wheelStep();
+  sel.max_feed = req.step ? ArrowJog::STEP_FEED : jogAmount();
   // A held arrow blocks the wheel. It must not cancel the arrow's jog, stop() only cancels its own.
   wheel.poll(now, counts, sel, allowed && !pressed);
 }
@@ -378,14 +415,17 @@ void Controls::poll(uint32_t now_ms, const PendantInput &in, const machine_statu
   if (connected)
     pollJog(in, status);
 
-  if (message[0] && now - message_ms >= MESSAGE_MS)
+  if (message_stays && in.buttons)
+    message[0] = '\0';
+  if (message[0] && !message_stays && now - message_ms >= MESSAGE_MS)
     message[0] = '\0';
 }
 
 void Controls::onError(uint8_t code) {
   arrows.onError();
-  snprintf(message, sizeof(message), "Error %u", code);
-  message_ms = now;
+  char text[sizeof(message)];
+  snprintf(text, sizeof(text), "Error %u", code);
+  show(text);
 }
 
 void Controls::describe(machine_status_t &status) const {

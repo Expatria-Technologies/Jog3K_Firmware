@@ -37,18 +37,48 @@ HELP = """Commands:
   help, quit"""
 
 
+class ConnectionLost(Exception):
+    """The pendant's serial port failed. The pendant restarted, lost power or was unplugged."""
+
+
 class SerialPort:
     def __init__(self, name):
+        self.name = name
+        self.port = None
+        self.open()
+
+    def open(self):
         import serial
 
-        self.name = name
-        self.port = serial.Serial(name, 115200, timeout=0, write_timeout=1)
+        self.port = serial.Serial(self.name, 115200, timeout=0, write_timeout=1)
 
     def read(self):
-        return self.port.read(4096)
+        try:
+            return self.port.read(4096)
+        except OSError as e:  # includes serial.SerialException
+            raise ConnectionLost(e) from e
 
     def write(self, data):
-        self.port.write(data)
+        try:
+            self.port.write(data)
+        except OSError as e:
+            raise ConnectionLost(e) from e
+
+    def reopen(self):
+        """Waits until the pendant is back. It may have another port name then."""
+        try:
+            self.port.close()
+        except OSError:
+            pass
+        while True:
+            time.sleep(0.2)
+            try:
+                self.open()
+                return
+            except OSError:
+                ports = pendant_ports()
+                if len(ports) == 1:
+                    self.name = ports[0]
 
     def close(self):
         self.port.close()
@@ -97,7 +127,7 @@ class Session:
         self.show_polls = False
         self.quiet = False
         self.sim = GrblSim(write=link.write, on_message=self._print)
-        self.start = self.last = time.monotonic()
+        self.start = self.last = self.heard = time.monotonic()
 
     def _print(self, message):
         report = not message.from_pendant and message.text.startswith("<")
@@ -113,9 +143,19 @@ class Session:
         self.last = now
         data = self.link.read()
         if data:
+            self.heard = now
             self.sim.receive(data)
         else:
             time.sleep(0.002)
+
+    def reconnect(self, error):
+        """Reports a lost connection and waits for the pendant."""
+        lost = time.monotonic()
+        print(f"{lost - self.start:9.3f} CONNECTION LOST, {(lost - self.heard) * 1000:.0f} ms after the last data from "
+              f"the pendant\n          {error}\n          Waiting for the pendant, Ctrl+C ends the test ...")
+        self.link.reopen()
+        self.last = self.heard = time.monotonic()
+        print(f"{self.last - self.start:9.3f} Connected to {self.link.name} again after {self.last - lost:.1f} s")
 
     def run(self, seconds):
         end = time.monotonic() + seconds
@@ -181,13 +221,18 @@ def interactive(session):
     threading.Thread(target=lambda: [lines.put(line) for line in sys.stdin], daemon=True).start()
     print(HELP)
     while True:
-        session.poll()
+        try:
+            session.poll()
+        except ConnectionLost as e:
+            session.reconnect(e)
         while not lines.empty():
             line = lines.get()
             if line.strip() == "quit":
                 return
             try:
                 command(session, line)
+            except ConnectionLost as e:
+                session.reconnect(e)
             except ValueError as e:
                 print(f"Not understood: {e}")
 
@@ -341,13 +386,21 @@ class Check:
         self.expect("spindle override is reset", lambda: self.sim.spindle_override == 100)
 
     def rapid_override(self):
-        self.ask("Hold SL2 and turn the spindle knob one click counterclockwise",
-                 "press sl2", "spindle -1", 0.05, "release sl2")
+        self.ask("Hold SL2 and turn the feed knob one click counterclockwise",
+                 "press sl2", "feed -1", 0.05, "release sl2")
         self.expect("rapid override is 50 %", lambda: self.sim.rapid_override == 50)
         self.expect_display(rapid_over=50)
-        self.ask("Hold SL2 and turn the spindle knob one click clockwise",
-                 "press sl2", "spindle 1", 0.05, "release sl2")
+        self.ask("Hold SL2 and turn the feed knob one click clockwise",
+                 "press sl2", "feed 1", 0.05, "release sl2")
         self.expect("rapid override is 100 %", lambda: self.sim.rapid_override == 100)
+
+    def spindle_speed(self):
+        self.ask("Hold SL2 and turn the spindle knob until 1200 is shown, release SL2. Then press Spindle",
+                 "press sl2", "spindle 2", 0.05, "release sl2", 0.05, "press spindle", 0.1, "release spindle")
+        self.expect("the spindle starts at 1200 RPM", lambda: self.sim.spindle_on and self.sim.rpm == 1200)
+        self.ask("Press Spindle, then hold SL2 and turn the spindle knob back until 1000 is shown",
+                 "press spindle", 0.1, "release spindle", "press sl2", "spindle -2", 0.05, "release sl2")
+        self.expect("the spindle stops", lambda: not self.sim.spindle_on)
 
     def spindle(self):
         self.ask("Press Spindle", "press spindle", 0.1, "release spindle")
@@ -365,8 +418,15 @@ class Check:
 
     def macro(self):
         self.ask("Hold SL1 and press the Up arrow", "press sl1", 0.05, "press up", 0.1, "release up", "release sl1")
-        self.expect("macro 0 is received", lambda: self.count(0xB0) == 1)
+        self.expect("P3000.macro is run", lambda: self.lines() == ["G65 P3000"])
         self.expect("the macro ends", lambda: self.sim.state == IDLE)
+        self.sim.macro_files.remove(3006)
+        self.ask("Hold SL1 and press Home. The display shows Error 39, there is no such file",
+                 "press sl1", 0.05, "press home", 0.1, "release home", "release sl1")
+        self.expect("P3006.macro is asked for", lambda: self.lines() == ["G65 P3006"])
+        self.session.run(0.1)
+        if self.virtual and self.display()["message"] != "Error 39":
+            raise Failed("the error is not shown")
 
     def homes(self):
         self.ask("Press Home", "press home", 0.1, "release home")
@@ -470,7 +530,7 @@ class Check:
         self.expect_display(state=5)
 
     STEPS = [connects, no_jog_without_control, takes_control, wheel_jogs, selects_axis, arrow_jogs, arrow_steps,
-             feed_override, spindle_override, rapid_override, spindle, coolant, macro, homes, work_offset,
+             feed_override, spindle_override, rapid_override, spindle_speed, spindle, coolant, macro, homes, work_offset,
              unlocks_alarm, shows_error, bad_reports, halt, releases_control, other_job, control_times_out,
              lost_connection]
 
@@ -488,14 +548,24 @@ class Check:
             except Failed as e:
                 failed += 1
                 print(f"  FAIL: {e}")
+            except ConnectionLost as e:
+                failed += 1
+                print("  FAIL: the connection was lost")
+                self.session.reconnect(e)
         print(f"{len(self.STEPS) - failed} of {len(self.STEPS)} checks passed")
         return failed == 0
+
+
+def pendant_ports():
+    from serial.tools import list_ports
+
+    return [p.device for p in list_ports.comports() if p.vid == RASPBERRY_PI_VID]
 
 
 def find_port():
     from serial.tools import list_ports
 
-    ports = [p.device for p in list_ports.comports() if p.vid == RASPBERRY_PI_VID]
+    ports = pendant_ports()
     if len(ports) != 1:
         found = ", ".join(p.device for p in list_ports.comports()) or "none"
         sys.exit(f"Found {len(ports)} pendants, choose a port with --port. Serial ports: {found}")

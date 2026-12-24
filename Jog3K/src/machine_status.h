@@ -18,6 +18,15 @@ enum machine_state_t : uint8_t {
   STATE_OTHER = 254  // check mode and sleep
 };
 
+enum usb_state_t : uint8_t {
+  USB_STARTING = 0,   // core 0 has not reported yet
+  USB_NO_DEVICE,      // host build: no bridge found
+  USB_NO_SIGNAL,      // device build: the PC has not sent anything
+  USB_NOT_READY,      // device build: the PC has seen the pendant but has not finished setting it up
+  USB_PORT_CLOSED,    // device build: no program has opened the port
+  USB_READY
+};
+
 enum JogModeSelection : uint8_t { JOGMODE_FAST, JOGMODE_SLOW, JOGMODE_STEP, NUM_JOGMODES };
 
 const uint8_t NUM_JOG_MODIFIERS = 4;  // divide by 1, 10, 100, 1000
@@ -38,6 +47,7 @@ union machine_coords_t {
 struct machine_status_t {
   // From the controller
   machine_state_t machine_state;
+  usb_state_t usb_state;
   uint8_t machine_substate;  // alarm code when in alarm
   bool homed;
   bool mpg_control;          // the pendant has control, from |MPG:

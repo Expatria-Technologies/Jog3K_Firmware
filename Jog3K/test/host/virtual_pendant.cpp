@@ -24,8 +24,8 @@ static int port = -1;
 void usbLinkBegin() {}
 void usbLinkTask() {}
 
-bool usbLinkConnected() {
-  return port >= 0;
+usb_state_t usbLinkState() {
+  return port >= 0 ? USB_READY : USB_NO_DEVICE;
 }
 
 int usbLinkRead() {

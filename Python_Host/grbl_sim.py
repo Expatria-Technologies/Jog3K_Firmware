@@ -41,7 +41,6 @@ REALTIME = {
     0x9E: "spindle stop toggle",
     0xA0: "flood toggle",
     0xA1: "mist toggle",
-    **{0xB0 + n: f"macro {n}" for n in range(8)},
 }
 
 STATUS_REQUESTS = (0x3F, 0x80, 0x87)
@@ -54,6 +53,7 @@ ERROR_NOT_IDLE = 8
 ERROR_LOCKED = 9
 ERROR_BAD_JOG = 16
 ERROR_NO_FEED = 22
+ERROR_NO_MACRO = 39
 ERROR_ACCESS_DENIED = 78
 
 
@@ -78,6 +78,7 @@ class GrblSim:
     max_rate: float = 20000.0
     home_time: float = 2.0
     macro_time: float = 1.0
+    macro_files: set = field(default_factory=lambda: set(range(3000, 3007)))  # P<n>.macro on the SD card
 
     time: float = 0.0
     state: str = IDLE
@@ -220,11 +221,6 @@ class GrblSim:
         elif c == 0xA1:
             self.mist = not self.mist
             self._pending_fields.add("A")
-        elif 0xB0 <= c <= 0xB7:
-            if not self.mpg:
-                self._problem("macro without control")
-            if self.state == IDLE:
-                self.state, self._busy_until = RUN, self.time + self.macro_time
 
     def _toggle_mpg(self):
         # Entering is refused unless idle or in alarm, leaving is always possible.
@@ -270,6 +266,11 @@ class GrblSim:
             return 0
         if self.state == ALARM:
             return ERROR_LOCKED
+        if match := re.fullmatch(r"G65P(\d+)", line):
+            if int(match[1]) not in self.macro_files:
+                return ERROR_NO_MACRO
+            self.state, self._busy_until = RUN, self.time + self.macro_time
+            return 0
         if match := re.fullmatch(r"(M3|M4)?(?:S(\d+(?:\.\d*)?))?|(M5)", line):
             if match[3]:
                 self.spindle_on = False

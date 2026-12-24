@@ -19,14 +19,27 @@ Clone with `git clone --recurse-submodules`, or run `git submodule update --init
     pio run -e jog3k_device    # USB device: plugs into a PC, for the test app
 
 Add `-t upload` to flash. The USB role is fixed when compiling. As USB host the pendant is powered by the bridge.
+Without a USB connection the bottom line of the display shows how far it gets:
+
+| Display | Meaning |
+| --- | --- |
+| `USB: no bridge found` | Host build. No USB serial device is connected. A PC never sees this build |
+| `USB: nothing from PC` | Device build. No request from the PC: check the cable, connector and port |
+| `USB: setup unfinished` | Device build. The PC has seen the pendant, but setting it up failed |
+| `USB ok, port not open` | Device build. Start the test app |
+
 Debug output is on GPIO 0, 115200 baud, transmit only.
+
+If the firmware crashes, the pendant restarts and the bottom line of the display shows `Crash` until a button is pressed.
+The number is the core and the address, look it up in `firmware.elf` with `arm-none-eabi-addr2line`. `Crash: hang` means that
+the firmware stopped for 2 seconds.
 
 Hold SL1 while switching on to test the LEDs: they light one by one, with their names on the display.
 
 ## Taking control
 
 Press **SL1 and SL2 together** to take control of the machine, and again to release it. It is also released after 30 seconds
-without input. The controller only grants control when idle or in alarm. The bottom line of the display shows who has control.
+without input or motion. The controller only grants control when idle or in alarm. The bottom line of the display shows who has control.
 
 Halt, hold, cycle start, coolant and overrides work without control. That includes stopping the spindle during a feed hold
 with the Spindle button (real-time command `0x9E`). Jogging, home, unlock, macros, and starting or stopping the spindle
@@ -36,9 +49,9 @@ while idle need control.
 
 | | Alone | With SL1 | With SL2 |
 | --- | --- | --- | --- |
-| Wheel | Jog the selected axis | Select the axis | Spindle speed, 10 RPM per click |
-| Feed knob | Feed override, 1 % | Jog mode: fast, slow, step | Jog speed, 100 mm/min, or step, 1 mm |
-| Spindle knob | Spindle override, 1 % | Divide the speed or step by 1, 10, 100, 1000 | Rapid override 25, 50, 100 % |
+| Wheel | Jog the selected axis, see below | Select the axis | Jog speed, 100 mm/min per click, or step, 1 mm |
+| Feed knob | Feed override, 1 % | Jog mode: fast, slow, step | Rapid override 25, 50, 100 % |
+| Spindle knob | Spindle override, 1 % | Divide the jog speed and the step by 1, 10, 100, 1000 | Spindle speed, 100 RPM per click |
 | Press feed knob | Feed override 100 % | | |
 | Press spindle knob | Spindle override 100 % | | |
 | Halt | Reset | Reset | Reset |
@@ -46,14 +59,44 @@ while idle need control.
 | Cycle start | Cycle start | Unlock an alarm (`$X`) | Unlock an alarm (`$X`) |
 | Spindle | Start or stop (`M3`, `M5`). In feed hold: spindle stop override | | |
 | Flood, Mist | On or off | | |
-| Home | `$H` | Macro 6 | Macro 6 |
-| Up, Down, Left, Right | Jog Y+, Y-, X-, X+ | Macro 0, 1, 2, 3 | Macro 0, 1, 2, 3 |
-| Raise, Lower | Jog Z+, Z- | Macro 4, 5 | Macro 4, 5 |
+| Home | `$H` | Macro P3006 | Same as SL1 |
+| Up, Down, Left, Right | Jog Y+, Y-, X-, X+ | Macro P3000, P3001, P3002, P3003 | Same as SL1 |
+| Raise, Lower | Jog Z+, Z- | Macro P3004, P3005 | Same as SL1 |
 
 Halt, hold and cycle start act when pressed, the other buttons when released. Arrow buttons jog while they are held, or
-move one step in step mode. The wheel jogs the same way as the Modulus pendant, and jogging stops 100 ms after the wheel does.
+move one step in step mode. Jogging with the wheel stops 100 ms after the wheel does.
+After turning the wheel with SL1 or SL2 held, it only jogs again once it has rested for a quarter of a second.
+
+The jog mode also decides how the wheel moves the machine:
+
+| Mode | Distance per click | Feed |
+| --- | --- | --- |
+| Fast | 1, 0.1, 0.01 or 0.001 mm | Follows the speed of the wheel, up to the speed on the display (15000 mm/min) |
+| Slow | 1, 0.1, 0.01 or 0.001 mm | The same with a lower limit (1500 mm/min) |
+| Step | The step on the display | Always 1000 mm/min. Every click is sent as its own move |
+
+With 1 mm per click, 10 clicks per second or less give 1000 mm/min, 50 give 5000 and 100 give 10000. Smaller steps give
+less in proportion. When the wheel turns faster than the limit allows, the machine moves at the limit and drops the
+clicks it cannot follow, so it does not run on afterwards.
+
+Hold SL1 and turn the spindle knob to change the distance per click in any mode. The bottom line of the display shows it
+for a moment.
 
 Jogging uses millimetres, so the controller has to report in millimetres (`$13=0`).
+
+## Macros
+
+The macro buttons send `G65 P3000` to `G65 P3006`, which run `P3000.macro` to `P3006.macro` from the root of the controller's
+SD card. A button without a file shows `Error 39`. Keep **3000 to 3099** for the pendant, other numbers are in use:
+
+| Numbers | Used by |
+| --- | --- |
+| Below 100 | Built into grblHAL |
+| `P200`, `P201` | ATC geometry and probe setup |
+| `P390` to `P396` | ATC tool change |
+| `tc.macro`, `ts.macro`, `ps.macro` | grblHAL tool change, tool select and pallet shuttle |
+
+To run a macro that has another number, let the pendant's file call it, for example `G65 P500` in `P3000.macro`.
 
 ## Test
 
@@ -63,5 +106,7 @@ With a pendant flashed with the USB device build and connected to a PC (Python 3
     python Python_Host/jog3k_test.py            # shows all messages, type help for faults to simulate
     python Python_Host/jog3k_test.py --check    # asks for each action and reports pass or fail
 
-Without a pendant, on Linux or macOS: `make -C Jog3K/test/host`. This tests the control logic, compares wheel jogs with
+If the pendant's port disappears, the app says when, waits for it to return and carries on.
+
+Without a pendant, on Linux or macOS: `make -C Jog3K/test/host`. This tests the control logic, compares wheel steps with
 messages recorded from the Modulus code, and runs the same `--check` against the firmware's message code on the PC.

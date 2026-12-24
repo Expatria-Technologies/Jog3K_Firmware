@@ -1,29 +1,25 @@
+#include <math.h>
+
 #include "wheel_jog.h"
 
 namespace {
 
 const uint32_t NOMINAL_POLL_MS = 20;  // used when the measured time is unusable
 const uint32_t STOP_MS = 100;         // jog is cancelled this long after the last wheel count
-const uint32_t MERGE_MS = 20;         // STEP merge window, and minimum time between CONT/VELO jogs
+const uint32_t MERGE_MS = 20;         // clicks within this time are merged, STEP still sends a line for each
 const int32_t MAX_PENDING = 32;       // clicks queued in STEP mode
 const uint8_t MAX_LINES = 8;          // STEP lines sent per poll
-const float REF_CLICKS_PER_S = 10.0f; // wheel speed that gives the base feed
-const float MAX_RAMP = 2.0f;          // feed can at most double from one poll to the next
-const float BRAKE_RATIO = 0.55f;      // a drop below this fraction cancels the running jog
-const float MIN_SPEED_FACTOR = 0.25f;
-const float MIN_FEED = 100.0f;
-const float MAX_FEED = 10000.0f;
 
-float scaledFeed(uint8_t scale) {
-  static const float ratio[] = { 1.0f, 5.0f, 15.0f, 30.0f };
-  return WheelJog::BASE_FEED * (scale < 4 ? ratio[scale] : 1.0f);
-}
+const uint32_t SPEED_WINDOW_MS = 100; // time over which the wheel speed is averaged
+const float FEED_MARGIN = 1.67f;      // feed above the speed of the wheel, so that the machine keeps up
+const float CLICK_S = 0.06f;          // a single click has to be done before STOP_MS, also while accelerating
 
 }
 
 void WheelJog::reset() {
   remainder = pending = last_sign = 0;
-  feed = 0;
+  clicks_per_s = 0;
+  budget = INFINITY;  // poll() limits it
   last_move_ms = 0;
   jog_active = false;
 }
@@ -40,8 +36,8 @@ void WheelJog::stop() {
   reset();
 }
 
-void WheelJog::send(char axis, float distance, float feed) {
-  out.jog(axis, distance, feed < BASE_FEED ? feed : BASE_FEED);
+void WheelJog::send(const Selection &sel, float distance, float feed) {
+  out.jog(sel.axis, distance, feed < sel.max_feed ? feed : sel.max_feed);
   jog_active = true;
 }
 
@@ -56,9 +52,8 @@ void WheelJog::drainSteps(uint32_t now_ms, const Selection &sel) {
   if (merge_start_ms != 0 && now_ms - merge_start_ms < MERGE_MS)
     return;
 
-  const float feed = scaledFeed(sel.scale);
   for (uint8_t n = 0; pending != 0 && n < MAX_LINES; n++) {
-    send(sel.axis, pending > 0 ? sel.step : -sel.step, feed);
+    send(sel, pending > 0 ? sel.step : -sel.step, sel.max_feed);
     pending += pending > 0 ? -1 : 1;
   }
   last_send_ms = now_ms;
@@ -66,44 +61,48 @@ void WheelJog::drainSteps(uint32_t now_ms, const Selection &sel) {
     merge_start_ms = 0;
 }
 
-void WheelJog::dispatch(uint32_t now_ms, uint32_t dt_ms, int32_t counts, const Selection &sel) {
-  const int32_t sign = counts > 0 ? 1 : -1;
+// The clicks of a wheel with detents come in bursts, so speed is measured from click to click. The
+// times are kept when the wheel stops: the next click then shows how slow it is.
+void WheelJog::addSpeed(uint32_t now_ms, int32_t n) {
+  const int32_t total = (num_times ? times[0].total : 0) + (n < 0 ? -n : n);
 
-  if (last_sign != 0 && sign != last_sign) {
-    out.cancel();
-    jog_active = false;
-    feed = 0;
+  clicks_per_s = 0;
+  for (uint8_t i = 0; i < num_times; i++) {
+    const uint32_t age_ms = now_ms - times[i].ms;
+    if (i > 0 && age_ms > SPEED_WINDOW_MS)
+      break;
+    if (age_ms > 0)
+      clicks_per_s = (float)(total - times[i].total) * 1000.0f / (float)age_ms;
   }
-  last_sign = sign;
 
-  const int32_t n = clicks(counts);
-  if (n == 0)
-    return;
+  for (uint8_t i = NUM_TIMES - 1; i > 0; i--)
+    times[i] = times[i - 1];
+  times[0] = { now_ms, total };
+  if (num_times < NUM_TIMES)
+    num_times++;
+}
 
-  const float base = sel.mode == VELO ? BASE_FEED : scaledFeed(sel.scale);
-  const float clicks_per_s = ((float)(counts * sign) / (float)counts_per_click) * (1000.0f / (float)dt_ms);
-  float factor = clicks_per_s / REF_CLICKS_PER_S;
-  if (factor < MIN_SPEED_FACTOR)
-    factor = MIN_SPEED_FACTOR;
-
-  float target = base * factor;
-  if (target < MIN_FEED)
-    target = MIN_FEED;
-  else if (target > MAX_FEED)
-    target = MAX_FEED;
-
-  if (jog_active && feed > 0 && target < feed * BRAKE_RATIO)
-    cancel();
-  if (feed > 0 && target > feed * MAX_RAMP)
-    target = feed * MAX_RAMP;
-  feed = target;
-
-  // As in Modulus the clicks are dropped here, a fast spin travels less than the wheel shows.
+void WheelJog::drainVelocity(uint32_t now_ms, const Selection &sel) {
   if (last_send_ms != 0 && now_ms - last_send_ms < MERGE_MS)
     return;
 
-  send(sel.axis, (float)n * sel.step, feed);
+  const int32_t wanted = pending < 0 ? -pending : pending;
+  int32_t n = (int32_t)(budget / sel.step);
+  if (n > wanted)
+    n = wanted;
+  if (n == 0)
+    return;
+
+  const float feed = clicks_per_s * sel.step * 60.0f * FEED_MARGIN;
+  const float min_feed = sel.step * 60.0f / CLICK_S;
+  const float distance = (float)n * sel.step;
+  send(sel, pending > 0 ? distance : -distance, feed > min_feed ? feed : min_feed);
+  budget -= distance;
   last_send_ms = now_ms;
+
+  // Clicks that are too fast for the machine are dropped. Otherwise it would go on moving after
+  // the wheel has slowed down.
+  pending = wanted == n ? 0 : pending > 0 ? 1 : -1;
 }
 
 void WheelJog::poll(uint32_t now_ms, int32_t counts, const Selection &sel, bool allowed) {
@@ -137,19 +136,39 @@ void WheelJog::poll(uint32_t now_ms, int32_t counts, const Selection &sel, bool 
         else if (pending < -MAX_PENDING)
           pending = -MAX_PENDING;
       }
-    } else
-      dispatch(now_ms, dt_ms, counts, sel);
+    } else {
+      const int32_t sign = counts > 0 ? 1 : -1;
+      if (last_sign != 0 && sign != last_sign) {
+        out.cancel();
+        jog_active = false;
+        pending = remainder = 0;
+      }
+      last_sign = sign;
+
+      const int32_t n = clicks(counts);
+      if (n != 0) {
+        pending += n;
+        addSpeed(now_ms, n);
+      }
+    }
   } else if (last_move_ms == 0 || now_ms - last_move_ms >= STOP_MS) {
     // The wheel has stopped: unsent clicks are discarded, never sent late.
     pending = remainder = 0;
     merge_start_ms = 0;
-    if (sel.mode != STEP) {
-      feed = 0;
+    if (sel.mode != STEP)
       last_sign = 0;
-    }
     cancel();
   }
 
-  if (sel.mode == STEP && pending != 0)
-    drainSteps(now_ms, sel);
+  if (sel.mode == STEP) {
+    if (pending != 0)
+      drainSteps(now_ms, sel);
+    return;
+  }
+
+  // What the machine can travel in the time the wheel takes to stop, but at least one click.
+  const float mm_per_ms = sel.max_feed / 60000.0f;
+  budget = fminf(budget + mm_per_ms * dt_ms, fmaxf(mm_per_ms * STOP_MS, sel.step * 1.001f));
+  if (pending != 0)
+    drainVelocity(now_ms, sel);
 }
