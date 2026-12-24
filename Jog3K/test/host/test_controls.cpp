@@ -416,6 +416,22 @@ static size_t limitedWrite(const uint8_t *data, size_t len) {
   return len;
 }
 
+// The firmware has no %f, so it formats numbers itself. The result has to be the same.
+static void test_jog_format() {
+  const float values[] = { 0, 0.0001f, 0.00004f, 0.03125f, 0.09996f, 0.99996f, 1, 9.99995f, 100.1f, 1234.5678f, 15000 };
+  for (float v : values)
+    for (float distance : { v, -v }) {
+      if (distance < 0 && v < 0.00005f)
+        continue;
+      const JogMove move = { 'X', distance };
+      char line[64], expected[64];
+      const size_t len = formatJog(line, sizeof(line), &move, 1, v);
+      snprintf(expected, sizeof(expected), "$J=G91 G21 X%.4f F%.1f", distance == 0 ? 0.0 : distance, v);
+      CHECK(std::string(line) == expected);
+      CHECK(len == std::string(line).size());
+    }
+}
+
 static void test_announcement() {
   Bench b;
   b.controls.announce("Start: power on");
@@ -469,6 +485,7 @@ int main() {
   test_wheel();
   test_halt();
   test_link_loss();
+  test_jog_format();
   test_announcement();
   test_tx_queue();
   printf("%s\n", failures ? "FAILED" : "all control tests passed");
