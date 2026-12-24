@@ -239,23 +239,24 @@ static void test_knobs() {
   b.up(BTN_SL1);
 
   b.down(BTN_SL2);
-  b.in.spindle_clicks = -1;
+  b.in.feed_clicks = -1;
   b.tick();
-  b.in.spindle_clicks = -1;
+  b.in.feed_clicks = -1;
   b.tick();
-  b.in.spindle_clicks = -1;  // already at the lowest level
+  b.in.feed_clicks = -1;  // already at the lowest level
   b.tick();
-  b.in.spindle_clicks = 2;
+  b.in.feed_clicks = 2;
   b.tick();
   CHECK((b.take() == Sent{ "0x96", "0x97", "0x95" }));
   b.in.wheel_counts = 8;
-  b.in.feed_clicks = 1;
+  b.in.spindle_clicks = 1;
   b.tick();
-  CHECK(b.display().spindle_rpm == 1020);
-  CHECK(b.display().jog_stepsize == 15100);
+  CHECK(b.display().spindle_rpm == 1100);
+  CHECK(b.display().jog_stepsize == 15200);
+  CHECK(b.take().empty());
   b.up(BTN_SL2);
   b.press(BTN_SPINDLE);
-  CHECK(b.take() == Sent{ "M3 S1020" });
+  CHECK(b.take() == Sent{ "M3 S1100" });
 }
 
 static void test_running_spindle() {
@@ -263,13 +264,13 @@ static void test_running_spindle() {
   b.status.spindle_on = true;
   b.down(BTN_SL2);
   for (int i = 0; i < 40; i++) {
-    b.in.wheel_counts = 4;
+    b.in.spindle_clicks = 1;
     b.tick();
   }
   b.run(300);
   const Sent sent = b.take();
   CHECK(sent.size() >= 2 && sent.size() <= 4);
-  CHECK(!sent.empty() && sent.back() == "S1400");
+  CHECK(!sent.empty() && sent.back() == "S5000");
   b.up(BTN_SL2);
   b.press(BTN_SPINDLE);
   CHECK(b.take() == Sent{ "M5" });
@@ -377,7 +378,7 @@ static void test_wheel_modes() {
   b.in.wheel_counts = 4;  // one click in 10 ms, faster than the reference speed
   b.tick();
   CHECK(b.take() == Sent{ "$J=G91 G21 X1.0000 F1000.0" });  // the first click, speed still unknown
-  b.run(200);
+  b.run(300);
   b.take();
 
   b.down(BTN_SL1);
@@ -389,17 +390,29 @@ static void test_wheel_modes() {
   CHECK(std::string(b.display().message) == "Wheel 0.100 mm/click");
   CHECK(b.display().jog_stepsize == 150);
   b.up(BTN_SL1);
-  b.in.wheel_counts = 4;
+  b.in.wheel_counts = 4;  // was not turned with SL1 held, jogs at once
   b.tick();
   CHECK(b.take() == Sent{ "$J=G91 G21 X0.1000 F100.0" });
   b.run(200);
   b.take();
 
   b.down(BTN_SL2);
-  b.in.feed_clicks = 1;
+  b.in.wheel_counts = 4;
   b.tick();
-  b.up(BTN_SL2);
   CHECK(b.display().jog_stepsize == 160);
+
+  // Still turning when SL2 is released: no jog until the wheel has rested
+  b.up(BTN_SL2);
+  for (int i = 0; i < 50; i++) {
+    b.in.wheel_counts = 4;
+    b.tick();
+  }
+  b.run(200);
+  b.in.wheel_counts = 4;
+  b.tick();
+  CHECK(b.take().empty());
+  CHECK(b.display().jog_stepsize == 160);
+  b.run(250);
   b.in.wheel_counts = -4;
   b.tick();
   CHECK(b.take() == Sent{ "$J=G91 G21 X-0.1000 F100.0" });

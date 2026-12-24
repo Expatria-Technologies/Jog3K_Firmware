@@ -49,9 +49,9 @@ while idle need control.
 
 | | Alone | With SL1 | With SL2 |
 | --- | --- | --- | --- |
-| Wheel | Jog the selected axis, see below | Select the axis | Spindle speed, 10 RPM per click |
-| Feed knob | Feed override, 1 % | Jog mode: fast, slow, step | Jog speed, 100 mm/min, or step, 1 mm |
-| Spindle knob | Spindle override, 1 % | Divide the jog speed and the step by 1, 10, 100, 1000 | Rapid override 25, 50, 100 % |
+| Wheel | Jog the selected axis, see below | Select the axis | Jog speed, 100 mm/min per click, or step, 1 mm |
+| Feed knob | Feed override, 1 % | Jog mode: fast, slow, step | Rapid override 25, 50, 100 % |
+| Spindle knob | Spindle override, 1 % | Divide the jog speed and the step by 1, 10, 100, 1000 | Spindle speed, 100 RPM per click |
 | Press feed knob | Feed override 100 % | | |
 | Press spindle knob | Spindle override 100 % | | |
 | Halt | Reset | Reset | Reset |
@@ -65,6 +65,7 @@ while idle need control.
 
 Halt, hold and cycle start act when pressed, the other buttons when released. Arrow buttons jog while they are held, or
 move one step in step mode. Jogging with the wheel stops 100 ms after the wheel does.
+After turning the wheel with SL1 or SL2 held, it only jogs again once it has rested for a quarter of a second.
 
 The jog mode also decides how the wheel moves the machine:
 

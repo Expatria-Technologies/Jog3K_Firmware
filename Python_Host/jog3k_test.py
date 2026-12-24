@@ -386,13 +386,21 @@ class Check:
         self.expect("spindle override is reset", lambda: self.sim.spindle_override == 100)
 
     def rapid_override(self):
-        self.ask("Hold SL2 and turn the spindle knob one click counterclockwise",
-                 "press sl2", "spindle -1", 0.05, "release sl2")
+        self.ask("Hold SL2 and turn the feed knob one click counterclockwise",
+                 "press sl2", "feed -1", 0.05, "release sl2")
         self.expect("rapid override is 50 %", lambda: self.sim.rapid_override == 50)
         self.expect_display(rapid_over=50)
-        self.ask("Hold SL2 and turn the spindle knob one click clockwise",
-                 "press sl2", "spindle 1", 0.05, "release sl2")
+        self.ask("Hold SL2 and turn the feed knob one click clockwise",
+                 "press sl2", "feed 1", 0.05, "release sl2")
         self.expect("rapid override is 100 %", lambda: self.sim.rapid_override == 100)
+
+    def spindle_speed(self):
+        self.ask("Hold SL2 and turn the spindle knob until 1200 is shown, release SL2. Then press Spindle",
+                 "press sl2", "spindle 2", 0.05, "release sl2", 0.05, "press spindle", 0.1, "release spindle")
+        self.expect("the spindle starts at 1200 RPM", lambda: self.sim.spindle_on and self.sim.rpm == 1200)
+        self.ask("Press Spindle, then hold SL2 and turn the spindle knob back until 1000 is shown",
+                 "press spindle", 0.1, "release spindle", "press sl2", "spindle -2", 0.05, "release sl2")
+        self.expect("the spindle stops", lambda: not self.sim.spindle_on)
 
     def spindle(self):
         self.ask("Press Spindle", "press spindle", 0.1, "release spindle")
@@ -522,7 +530,7 @@ class Check:
         self.expect_display(state=5)
 
     STEPS = [connects, no_jog_without_control, takes_control, wheel_jogs, selects_axis, arrow_jogs, arrow_steps,
-             feed_override, spindle_override, rapid_override, spindle, coolant, macro, homes, work_offset,
+             feed_override, spindle_override, rapid_override, spindle_speed, spindle, coolant, macro, homes, work_offset,
              unlocks_alarm, shows_error, bad_reports, halt, releases_control, other_job, control_times_out,
              lost_connection]
 

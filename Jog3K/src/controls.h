@@ -99,6 +99,8 @@ private:
   bool shift = false;
   bool chord = false;            // SL1 and SL2 were pressed together and are not both released yet
 
+  bool wheel_selects = false;    // the wheel is or was used with SL1 or SL2 and has not rested since
+  uint32_t wheel_turned_ms = 0;
   int32_t select_counts = 0;     // wheel counts used for selections, not yet a full click
 
   bool control_pending = false;  // waiting for the result of 0x8B

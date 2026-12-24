@@ -10,10 +10,11 @@ const uint32_t CONTROL_REPLY_MS = 1000;
 const uint32_t MESSAGE_MS = 2500;
 const uint32_t RPM_INTERVAL_MS = 200;
 const uint32_t RAPID_SETTLE_MS = 500;  // time for a report to show the rapid override just sent
-const int32_t RPM_PER_CLICK = 10;
+const uint32_t WHEEL_REST_MS = 250;    // the wheel has to rest this long after a selection before it jogs
+const int32_t RPM_PER_CLICK = 100;
 const int32_t MAX_RPM = 60000;
 
-// SL2 with the feed knob, for each jog mode
+// SL2 with the wheel, for each jog mode
 const float JOG_BASE_STEP[NUM_JOGMODES] = { 100, 100, 1 };
 const float JOG_BASE_MIN[NUM_JOGMODES] = { 100, 100, 1 };
 const float JOG_BASE_MAX[NUM_JOGMODES] = { 30000, 30000, 10 };
@@ -283,16 +284,16 @@ void Controls::pollKnobs(const PendantInput &in, const machine_status_t &status)
     jog_mode.modifier = wrap(jog_mode.modifier + in.spindle_clicks, NUM_JOG_MODIFIERS);
 
   } else if (in.buttons & bit(BTN_SL2)) {
-    if (clicks) {
-      rpm = limit<int32_t>(rpm + clicks * RPM_PER_CLICK, 0, MAX_RPM);
+    if (in.spindle_clicks) {
+      rpm = limit<int32_t>(rpm + in.spindle_clicks * RPM_PER_CLICK, 0, MAX_RPM);
       rpm_changed = true;
       rpm_changed_ms = now;
     }
     float &base = jog_base[jog_mode.mode];
-    base = limit(base + in.feed_clicks * JOG_BASE_STEP[jog_mode.mode], JOG_BASE_MIN[jog_mode.mode],
+    base = limit(base + clicks * JOG_BASE_STEP[jog_mode.mode], JOG_BASE_MIN[jog_mode.mode],
                  JOG_BASE_MAX[jog_mode.mode]);
-    if (in.spindle_clicks && connected)
-      changeRapid(in.spindle_clicks, status);
+    if (in.feed_clicks && connected)
+      changeRapid(in.feed_clicks, status);
 
   } else if (connected) {
     overrideClicks(in.feed_clicks, RT_FEED_PLUS_1, RT_FEED_MINUS_1);
@@ -349,7 +350,14 @@ void Controls::pollJog(const PendantInput &in, const machine_status_t &status) {
   const bool pressed = req.dir[0] || req.dir[1] || req.dir[2];
   const bool allowed = status.mpg_control && !control_pending &&
                        (status.machine_state == STATE_IDLE || status.machine_state == STATE_JOG);
-  const int32_t counts = shift ? 0 : in.wheel_counts;
+  // Turning on for a moment after releasing SL1 or SL2 must not move the machine.
+  if (in.wheel_counts)
+    wheel_turned_ms = now;
+  if (shift)
+    wheel_selects = true;
+  else if (now - wheel_turned_ms >= WHEEL_REST_MS)
+    wheel_selects = false;
+  const int32_t counts = wheel_selects ? 0 : in.wheel_counts;
 
   if (!status.mpg_control && !control_pending && (pressed || counts))
     show("Press SL1+SL2 first");
