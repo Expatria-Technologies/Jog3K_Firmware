@@ -376,7 +376,7 @@ static void test_wheel_modes() {
   Bench b;
   b.in.wheel_counts = 4;  // one click in 10 ms, faster than the reference speed
   b.tick();
-  CHECK(b.take() == Sent{ "$J=G91 G21 X1.0000 F10000.0" });  // the most the wheel uses, 15000 is set
+  CHECK(b.take() == Sent{ "$J=G91 G21 X1.0000 F1000.0" });  // the first click, speed still unknown
   b.run(200);
   b.take();
 
@@ -391,7 +391,7 @@ static void test_wheel_modes() {
   b.up(BTN_SL1);
   b.in.wheel_counts = 4;
   b.tick();
-  CHECK(b.take() == Sent{ "$J=G91 G21 X0.1000 F150.0" });
+  CHECK(b.take() == Sent{ "$J=G91 G21 X0.1000 F100.0" });
   b.run(200);
   b.take();
 
@@ -402,7 +402,7 @@ static void test_wheel_modes() {
   CHECK(b.display().jog_stepsize == 160);
   b.in.wheel_counts = -4;
   b.tick();
-  CHECK(b.take() == Sent{ "$J=G91 G21 X-0.1000 F160.0" });
+  CHECK(b.take() == Sent{ "$J=G91 G21 X-0.1000 F100.0" });
 }
 
 static void test_halt() {

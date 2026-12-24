@@ -360,11 +360,9 @@ void Controls::pollJog(const PendantInput &in, const machine_status_t &status) {
   }
   arrows.poll(req, status, allowed);
 
-  static const WheelJog::Mode mode[NUM_JOGMODES] = { WheelJog::VELO, WheelJog::CONT, WheelJog::STEP };
   WheelJog::Selection sel;
-  sel.mode = mode[jog_mode.mode];
+  sel.mode = req.step ? WheelJog::STEP : WheelJog::VELOCITY;
   sel.axis = "XYZ"[axis];
-  sel.scale = NUM_JOG_MODIFIERS - 1 - jog_mode.modifier;
   sel.step = wheelStep();
   sel.max_feed = req.step ? ArrowJog::STEP_FEED : jogAmount();
   // A held arrow blocks the wheel. It must not cancel the arrow's jog, stop() only cancels its own.

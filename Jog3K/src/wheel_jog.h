@@ -1,21 +1,22 @@
 #ifndef WHEEL_JOG_H_
 #define WHEEL_JOG_H_
 
+#include <math.h>
 #include <stdint.h>
 
 /**
- * Handwheel jogging, a port of Modulus ext_encoder_jog.zig and ext_encoder_poll_ops.zig.
- * test/host checks it against output recorded from the Modulus code, so keep the order of the
- * steps and the constants when changing it.
+ * Handwheel jogging.
  *
- * Has to be polled at a fixed rate: wheel speed is derived from the time between polls.
+ * Step mode is a port of Modulus ext_encoder_jog.zig and ext_encoder_poll_ops.zig, and test/host
+ * checks it against output recorded from the Modulus code. The velocity mode is our own. Modulus
+ * takes the wheel speed from the counts of a single poll, and one count in 10 ms already looks
+ * like 25 clicks per second, so its feed is always at the limit.
  */
 class WheelJog {
 public:
   enum Mode : uint8_t {
-    STEP,  // Jog3K "step": one $J= per click, distance is exact while the wheel keeps moving
-    CONT,  // Jog3K "slow": feed follows wheel speed, reaching the limit sooner with larger steps
-    VELO   // Jog3K "fast": feed follows wheel speed only
+    STEP,     // one $J= per click at a fixed feed
+    VELOCITY  // feed follows wheel speed up to the limit
   };
 
   struct Output {
@@ -26,9 +27,8 @@ public:
   struct Selection {
     Mode mode;
     char axis;       // 0 when no axis is selected
-    uint8_t scale;   // 0 - 3 for the 0.001, 0.01, 0.1 and 1 mm steps
     float step;      // distance per click in mm
-    float max_feed;  // in mm/min, reached at 10 clicks per second or sooner. "Max jog feed" in Modulus
+    float max_feed;  // in mm/min
   };
 
   WheelJog(Output &out, uint8_t counts_per_click) : out(out), counts_per_click(counts_per_click) {}
@@ -45,8 +45,9 @@ public:
   bool active() const { return jog_active; }
 
 private:
-  void dispatch(uint32_t now_ms, uint32_t dt_ms, int32_t counts, const Selection &sel);
+  void drainVelocity(uint32_t now_ms, const Selection &sel);
   void drainSteps(uint32_t now_ms, const Selection &sel);
+  void addSpeed(uint32_t now_ms, int32_t n);
   int32_t clicks(int32_t counts);
   void send(const Selection &sel, float distance, float feed);
   void cancel();
@@ -57,12 +58,18 @@ private:
   int32_t remainder = 0;
   int32_t pending = 0;
   int32_t last_sign = 0;
-  float feed = 0;
+  float clicks_per_s = 0;
+  float budget = INFINITY;  // mm that can be sent without the machine falling behind the wheel
   bool jog_active = false;
   uint32_t last_poll_ms = 0;
   uint32_t last_send_ms = 0;
   uint32_t last_move_ms = 0;
   uint32_t merge_start_ms = 0;
+
+  // The latest clicks, for the wheel speed
+  static const uint8_t NUM_TIMES = 16;
+  struct { uint32_t ms; int32_t total; } times[NUM_TIMES] = {};
+  uint8_t num_times = 0;
 };
 
 #endif

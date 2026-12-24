@@ -4,3 +4,5 @@
 polls (`T <ms> <counts> <I = Idle, R = Run>`). They were run through `ext_encoder.poll()` in
 Modulus-Firmware at commit 26e0ca9 with its default settings, built with Zig 0.16.0, and every
 message it sent was written out with the time of the poll.
+
+Only the step scenarios are kept. The feed in fast and slow mode is not taken from Modulus, see `wheel_jog.h`.

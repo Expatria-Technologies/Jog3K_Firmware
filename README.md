@@ -63,16 +63,20 @@ while idle need control.
 Halt, hold and cycle start act when pressed, the other buttons when released. Arrow buttons jog while they are held, or
 move one step in step mode. Jogging with the wheel stops 100 ms after the wheel does.
 
-The jog mode also selects one of the three wheel styles of the Modulus pendant:
+The jog mode also decides how the wheel moves the machine:
 
-| Mode | Modulus style | Distance per click | Feed |
-| --- | --- | --- | --- |
-| Fast | Velo | 1, 0.1, 0.01 or 0.001 mm | Follows the speed of the wheel. The speed on the display is reached at 10 clicks per second |
-| Slow | Cont | 1, 0.1, 0.01 or 0.001 mm | The same, but reaches the speed on the display sooner with larger steps |
-| Step | Step | The step on the display | 1000 mm/min, one move for every click |
+| Mode | Distance per click | Feed |
+| --- | --- | --- |
+| Fast | 1, 0.1, 0.01 or 0.001 mm | Follows the speed of the wheel, up to the speed on the display (15000 mm/min) |
+| Slow | 1, 0.1, 0.01 or 0.001 mm | The same with a lower limit (1500 mm/min) |
+| Step | The step on the display | Always 1000 mm/min. Every click is sent as its own move |
+
+With 1 mm per click, 10 clicks per second or less give 1000 mm/min, 50 give 5000 and 100 give 10000. Smaller steps give
+less in proportion. When the wheel turns faster than the limit allows, the machine moves at the limit and drops the
+clicks it cannot follow, so it does not run on afterwards.
 
 Hold SL1 and turn the spindle knob to change the distance per click in any mode. The bottom line of the display shows it
-for a moment. The wheel uses at most 10000 mm/min.
+for a moment.
 
 Jogging uses millimetres, so the controller has to report in millimetres (`$13=0`).
 
@@ -100,5 +104,5 @@ With a pendant flashed with the USB device build and connected to a PC (Python 3
 
 If the pendant's port disappears, the app says when, waits for it to return and carries on.
 
-Without a pendant, on Linux or macOS: `make -C Jog3K/test/host`. This tests the control logic, compares wheel jogs with
+Without a pendant, on Linux or macOS: `make -C Jog3K/test/host`. This tests the control logic, compares wheel steps with
 messages recorded from the Modulus code, and runs the same `--check` against the firmware's message code on the PC.
