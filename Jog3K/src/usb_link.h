@@ -4,6 +4,8 @@
 #include <stddef.h>
 #include <stdint.h>
 
+#include "machine_status.h"
+
 // The USB serial connection to the controller. JOG3K_USB_HOST selects one of the two
 // implementations when compiling, see platformio.ini. Nothing else may depend on the USB role.
 //
@@ -15,7 +17,8 @@ void usbLinkBegin();
 /// Has to be called continuously.
 void usbLinkTask();
 
-bool usbLinkConnected();
+/// USB_READY when messages can be exchanged.
+usb_state_t usbLinkState();
 
 /// Returns the next received byte or -1.
 int usbLinkRead();

@@ -36,17 +36,21 @@ void usbLinkTask() {
     tuh_cdc_write_flush(mounted_idx);
 }
 
-bool usbLinkConnected() {
+static bool connected() {
   return mounted_idx >= 0 && tuh_cdc_mounted(mounted_idx);
+}
+
+usb_state_t usbLinkState() {
+  return connected() ? USB_READY : USB_NO_DEVICE;
 }
 
 int usbLinkRead() {
   uint8_t c;
-  return usbLinkConnected() && tuh_cdc_read(mounted_idx, &c, 1) == 1 ? c : -1;
+  return connected() && tuh_cdc_read(mounted_idx, &c, 1) == 1 ? c : -1;
 }
 
 size_t usbLinkWrite(const uint8_t *data, size_t len) {
-  return usbLinkConnected() ? tuh_cdc_write(mounted_idx, data, len) : 0;
+  return connected() ? tuh_cdc_write(mounted_idx, data, len) : 0;
 }
 
 #endif

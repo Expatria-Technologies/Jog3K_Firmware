@@ -19,6 +19,15 @@ Clone with `git clone --recurse-submodules`, or run `git submodule update --init
     pio run -e jog3k_device    # USB device: plugs into a PC, for the test app
 
 Add `-t upload` to flash. The USB role is fixed when compiling. As USB host the pendant is powered by the bridge.
+Without a USB connection the bottom line of the display shows how far it gets:
+
+| Display | Meaning |
+| --- | --- |
+| `USB: no bridge found` | Host build. No USB serial device is connected. A PC never sees this build |
+| `USB: nothing from PC` | Device build. No request from the PC: check the cable, connector and port |
+| `USB: setup unfinished` | Device build. The PC has seen the pendant, but setting it up failed |
+| `USB ok, port not open` | Device build. Start the test app |
+
 Debug output is on GPIO 0, 115200 baud, transmit only.
 
 If the firmware crashes, the pendant restarts and the bottom line of the display shows `Crash` until a button is pressed.
