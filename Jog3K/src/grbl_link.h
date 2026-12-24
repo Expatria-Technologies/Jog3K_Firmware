@@ -1,0 +1,49 @@
+#ifndef GRBL_LINK_H_
+#define GRBL_LINK_H_
+
+#include <stdint.h>
+
+#include "controls.h"
+#include "machine_status.h"
+
+/// The message connection to grblHAL: polls for status reports, runs the parser and queues output.
+/// There is one parser, so there can only be one link.
+class GrblLink : public GrblPort {
+public:
+  static const uint32_t POLL_MS = 100;
+  static const uint32_t TIMEOUT_MS = 3000;       // without a report the pendant is disconnected
+  static const uint32_t JOB_TIMEOUT_MS = 30000;  // the same while a job is running
+
+  void begin();
+
+  /// Call continuously.
+  void poll(uint32_t now_ms);
+
+  /// machine_state is STATE_DISCONNECTED while there are no reports.
+  const machine_status_t &status() const { return current; }
+
+  /// Returns the last error:<code> once, or 0.
+  uint8_t takeError();
+
+  bool realtime(uint8_t c) override;
+  bool line(const char *text) override;
+  void purgeLines() override;
+
+private:
+  static void onLine(char *line);
+  void update(bool is_report);
+  void disconnect();
+
+  machine_status_t current = {};
+  uint32_t now = 0;
+  uint32_t last_request_ms = 0;
+  uint32_t last_full_ms = 0;
+  uint32_t last_report_ms = 0;
+  bool usb_connected = false;
+  bool need_full = true;
+  uint8_t error = 0;
+};
+
+extern GrblLink grblLink;
+
+#endif

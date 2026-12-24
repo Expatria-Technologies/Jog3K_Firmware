@@ -1,1 +1,67 @@
-**Jog3K**
+# Jog3K
+
+A CNC pendant with display, handwheel and buttons for grblHAL controllers. It speaks plain grblHAL messages over
+USB serial: it asks for status with `?`, reads the reports with
+[grblHAL_MessageParser](https://github.com/Expatria-Technologies/grblHAL_MessageParser), and sends `$J=` jogs and
+real-time commands.
+
+| Folder | Contents |
+| --- | --- |
+| `Jog3K` | Firmware for the RP2040 on controller board rev A3 |
+| `Python_Host` | Test app that plays the part of a grblHAL controller |
+| `I2C_Host_Bridge` | Old I2C bridge, not used with this firmware |
+
+## Build
+
+Clone with `git clone --recurse-submodules`, or run `git submodule update --init` in an existing clone. Then, in `Jog3K`:
+
+    pio run -e jog3k_host      # USB host: plugs into the S3 mini bridge (default)
+    pio run -e jog3k_device    # USB device: plugs into a PC, for the test app
+
+Add `-t upload` to flash. The USB role is fixed when compiling. As USB host the pendant is powered by the bridge.
+Debug output is on GPIO 0, 115200 baud, transmit only.
+
+Hold SL1 while switching on to test the LEDs: they light one by one, with their names on the display.
+
+## Taking control
+
+Press **SL1 and SL2 together** to take control of the machine, and again to release it. It is also released after 30 seconds
+without input. The controller only grants control when idle or in alarm. The bottom line of the display shows who has control.
+
+Halt, hold, cycle start, coolant and overrides work without control. That includes stopping the spindle during a feed hold
+with the Spindle button (real-time command `0x9E`). Jogging, home, unlock, macros, and starting or stopping the spindle
+while idle need control.
+
+## Buttons and knobs
+
+| | Alone | With SL1 | With SL2 |
+| --- | --- | --- | --- |
+| Wheel | Jog the selected axis | Select the axis | Spindle speed, 10 RPM per click |
+| Feed knob | Feed override, 1 % | Jog mode: fast, slow, step | Jog speed, 100 mm/min, or step, 1 mm |
+| Spindle knob | Spindle override, 1 % | Divide the speed or step by 1, 10, 100, 1000 | Rapid override 25, 50, 100 % |
+| Press feed knob | Feed override 100 % | | |
+| Press spindle knob | Spindle override 100 % | | |
+| Halt | Reset | Reset | Reset |
+| Hold | Feed hold | | |
+| Cycle start | Cycle start | Unlock an alarm (`$X`) | Unlock an alarm (`$X`) |
+| Spindle | Start or stop (`M3`, `M5`). In feed hold: spindle stop override | | |
+| Flood, Mist | On or off | | |
+| Home | `$H` | Macro 6 | Macro 6 |
+| Up, Down, Left, Right | Jog Y+, Y-, X-, X+ | Macro 0, 1, 2, 3 | Macro 0, 1, 2, 3 |
+| Raise, Lower | Jog Z+, Z- | Macro 4, 5 | Macro 4, 5 |
+
+Halt, hold and cycle start act when pressed, the other buttons when released. Arrow buttons jog while they are held, or
+move one step in step mode. The wheel jogs the same way as the Modulus pendant, and jogging stops 100 ms after the wheel does.
+
+Jogging uses millimetres, so the controller has to report in millimetres (`$13=0`).
+
+## Test
+
+With a pendant flashed with the USB device build and connected to a PC (Python 3.10 or later):
+
+    pip install -r Python_Host/requirements.txt
+    python Python_Host/jog3k_test.py            # shows all messages, type help for faults to simulate
+    python Python_Host/jog3k_test.py --check    # asks for each action and reports pass or fail
+
+Without a pendant, on Linux or macOS: `make -C Jog3K/test/host`. This tests the control logic, compares wheel jogs with
+messages recorded from the Modulus code, and runs the same `--check` against the firmware's message code on the PC.

@@ -1,0 +1,4 @@
+[submodule "Jog3K/lib/grblHAL_MessageParser"]
+	path = Jog3K/lib/grblHAL_MessageParser
+	url = https://github.com/Expatria-Technologies/grblHAL_MessageParser.git
+	branch = main
