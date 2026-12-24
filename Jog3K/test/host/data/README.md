@@ -1,0 +1,6 @@
+`jog_expected.txt` was recorded from the Modulus code, not written by hand.
+
+`jog_input.txt` holds scenarios (`S <name> <mode> <step index> <counts per click>`) made of 10 ms
+polls (`T <ms> <counts> <I = Idle, R = Run>`). They were run through `ext_encoder.poll()` in
+Modulus-Firmware at commit 26e0ca9 with its default settings, built with Zig 0.16.0, and every
+message it sent was written out with the time of the poll.
