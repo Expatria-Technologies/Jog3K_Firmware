@@ -468,9 +468,9 @@ static void test_jog_format() {
 
 static void test_announcement() {
   Bench b;
-  b.controls.announce("Start: power on");
+  b.controls.announce("Crash: hang");
   b.run(5000);
-  CHECK(std::string(b.display().message) == "Start: power on");
+  CHECK(std::string(b.display().message) == "Crash: hang");
   b.press(BTN_FLOOD);
   b.run(50);
   CHECK(b.display().message[0] == '\0');

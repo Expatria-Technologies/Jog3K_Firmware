@@ -155,9 +155,7 @@ class Session:
               f"the pendant\n          {error}\n          Waiting for the pendant, Ctrl+C ends the test ...")
         self.link.reopen()
         self.last = self.heard = time.monotonic()
-        print(f"{self.last - self.start:9.3f} Connected to {self.link.name} again after {self.last - lost:.1f} s. "
-              "If the pendant restarted, the bottom line\n          of its display shows the reason until a "
-              "button is pressed.")
+        print(f"{self.last - self.start:9.3f} Connected to {self.link.name} again after {self.last - lost:.1f} s")
 
     def run(self, seconds):
         end = time.monotonic() + seconds

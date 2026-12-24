@@ -34,22 +34,16 @@ extern "C" void __attribute__((naked)) isr_hardfault() {
     ".ltorg\n");
 }
 
-void restartReason(char *text, size_t size) {
+bool restartedByFault(char *text, size_t size) {
   const uint32_t mark = crash_mark;
   crash_mark = 0;
   if ((mark & ~0xFFu) == CRASH_MARK) {
     snprintf(text, size, "Crash %u: %08lx", (unsigned)(mark & 0xFF), (unsigned long)crash_address);
-    return;
+    return true;
   }
-
-  const char *reason = "unknown";
-  switch (rp2040.getResetReason()) {
-    case RP2040::PWRON_RESET: reason = "power on"; break;
-    case RP2040::RUN_PIN_RESET: reason = "reset pin"; break;
-    case RP2040::WDT_RESET: reason = "hang"; break;
-    case RP2040::SOFT_RESET:
-    case RP2040::DEBUG_RESET: reason = "software"; break;
-    default: break;
+  if (rp2040.getResetReason() == RP2040::WDT_RESET) {
+    snprintf(text, size, "Crash: hang");
+    return true;
   }
-  snprintf(text, size, "Start: %s", reason);
+  return false;
 }

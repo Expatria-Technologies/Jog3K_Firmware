@@ -30,10 +30,11 @@ void setup() {
   Serial1.begin(115200);
   Serial1.println("Jog3K serial debug");
 
-  char reason[sizeof(machine_status_t::message)];
-  restartReason(reason, sizeof(reason));
-  Serial1.println(reason);
-  controls.announce(reason);
+  char fault[sizeof(machine_status_t::message)];
+  if (restartedByFault(fault, sizeof(fault))) {
+    Serial1.println(fault);
+    controls.announce(fault);
+  }
 
   init_inputs();
   grblLink.begin();
