@@ -26,7 +26,7 @@ Hold SL1 while switching on to test the LEDs: they light one by one, with their 
 ## Taking control
 
 Press **SL1 and SL2 together** to take control of the machine, and again to release it. It is also released after 30 seconds
-without input. The controller only grants control when idle or in alarm. The bottom line of the display shows who has control.
+without input or motion. The controller only grants control when idle or in alarm. The bottom line of the display shows who has control.
 
 Halt, hold, cycle start, coolant and overrides work without control. That includes stopping the spindle during a feed hold
 with the Spindle button (real-time command `0x9E`). Jogging, home, unlock, macros, and starting or stopping the spindle
@@ -46,14 +46,28 @@ while idle need control.
 | Cycle start | Cycle start | Unlock an alarm (`$X`) | Unlock an alarm (`$X`) |
 | Spindle | Start or stop (`M3`, `M5`). In feed hold: spindle stop override | | |
 | Flood, Mist | On or off | | |
-| Home | `$H` | Macro 6 | Macro 6 |
-| Up, Down, Left, Right | Jog Y+, Y-, X-, X+ | Macro 0, 1, 2, 3 | Macro 0, 1, 2, 3 |
-| Raise, Lower | Jog Z+, Z- | Macro 4, 5 | Macro 4, 5 |
+| Home | `$H` | Macro P3006 | Same as SL1 |
+| Up, Down, Left, Right | Jog Y+, Y-, X-, X+ | Macro P3000, P3001, P3002, P3003 | Same as SL1 |
+| Raise, Lower | Jog Z+, Z- | Macro P3004, P3005 | Same as SL1 |
 
 Halt, hold and cycle start act when pressed, the other buttons when released. Arrow buttons jog while they are held, or
 move one step in step mode. The wheel jogs the same way as the Modulus pendant, and jogging stops 100 ms after the wheel does.
 
 Jogging uses millimetres, so the controller has to report in millimetres (`$13=0`).
+
+## Macros
+
+The macro buttons send `G65 P3000` to `G65 P3006`, which run `P3000.macro` to `P3006.macro` from the root of the controller's
+SD card. A button without a file shows `Error 39`. Keep **3000 to 3099** for the pendant, other numbers are in use:
+
+| Numbers | Used by |
+| --- | --- |
+| Below 100 | Built into grblHAL |
+| `P200`, `P201` | ATC geometry and probe setup |
+| `P390` to `P396` | ATC tool change |
+| `tc.macro`, `ts.macro`, `ps.macro` | grblHAL tool change, tool select and pallet shuttle |
+
+To run a macro that has another number, let the pendant's file call it, for example `G65 P500` in `P3000.macro`.
 
 ## Test
 

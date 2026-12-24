@@ -72,8 +72,9 @@ static void test_plain_buttons() {
 
 static void test_shifted_buttons() {
   const struct { Button b; Sent sent; } table[] = {
-    { BTN_UP, { "0xB0" } },   { BTN_DOWN, { "0xB1" } },  { BTN_LEFT, { "0xB2" } }, { BTN_RIGHT, { "0xB3" } },
-    { BTN_RAISE, { "0xB4" } }, { BTN_LOWER, { "0xB5" } }, { BTN_HOME, { "0xB6" } }, { BTN_HALT, { "0x18" } },
+    { BTN_UP, { "G65 P3000" } },    { BTN_DOWN, { "G65 P3001" } },  { BTN_LEFT, { "G65 P3002" } },
+    { BTN_RIGHT, { "G65 P3003" } }, { BTN_RAISE, { "G65 P3004" } }, { BTN_LOWER, { "G65 P3005" } },
+    { BTN_HOME, { "G65 P3006" } },  { BTN_HALT, { "0x18" } },
     { BTN_HOLD, {} },          { BTN_CYCLE_START, {} },   { BTN_SPINDLE, {} },      { BTN_MIST, {} },
     { BTN_FLOOD, {} },         { BTN_FEED_RESET, {} },    { BTN_SPINDLE_RESET, {} },
   };
@@ -204,8 +205,10 @@ static void test_control_timeout() {
   b.status.machine_state = STATE_CYCLE;  // waits for motion to finish
   b.run(5000);
   CHECK(b.take().empty());
-  b.status.machine_state = STATE_IDLE;
-  b.tick();
+  b.status.machine_state = STATE_IDLE;  // and only counts from there, a macro may go on after a dwell
+  b.run(29900);
+  CHECK(b.take().empty());
+  b.run(200);
   CHECK(b.take() == Sent{ "0x8B" });
   b.status.mpg_control = false;
   b.run(40000);

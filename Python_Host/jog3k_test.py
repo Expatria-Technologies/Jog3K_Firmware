@@ -365,8 +365,15 @@ class Check:
 
     def macro(self):
         self.ask("Hold SL1 and press the Up arrow", "press sl1", 0.05, "press up", 0.1, "release up", "release sl1")
-        self.expect("macro 0 is received", lambda: self.count(0xB0) == 1)
+        self.expect("P3000.macro is run", lambda: self.lines() == ["G65 P3000"])
         self.expect("the macro ends", lambda: self.sim.state == IDLE)
+        self.sim.macro_files.remove(3006)
+        self.ask("Hold SL1 and press Home. The display shows Error 39, there is no such file",
+                 "press sl1", 0.05, "press home", 0.1, "release home", "release sl1")
+        self.expect("P3006.macro is asked for", lambda: self.lines() == ["G65 P3006"])
+        self.session.run(0.1)
+        if self.virtual and self.display()["message"] != "Error 39":
+            raise Failed("the error is not shown")
 
     def homes(self):
         self.ask("Press Home", "press home", 0.1, "release home")

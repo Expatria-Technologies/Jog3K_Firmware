@@ -21,7 +21,7 @@ constexpr uint32_t bit(Button b) { return 1u << b; }
 
 const uint32_t SELECT_BUTTONS = bit(BTN_SL1) | bit(BTN_SL2);
 
-// Selected with SL1 or SL2 held, in the order of the old MACRO... action codes
+// Selected with SL1 or SL2 held. Added to FIRST_MACRO for the number of the macro file.
 int8_t macroFor(Button b) {
   switch (b) {
     case BTN_UP: return 0;
@@ -123,7 +123,9 @@ void Controls::pollControl(const PendantInput &in, const machine_status_t &statu
   } else if (!(in.buttons & SELECT_BUTTONS))
     chord = false;
 
-  if (in.buttons || in.wheel_counts || in.feed_clicks || in.spindle_clicks)
+  // Motion counts as use: a macro can be idle for a moment between two moves, and grblHAL would drop
+  // the rest of it if control were released there.
+  if (in.buttons || in.wheel_counts || in.feed_clicks || in.spindle_clicks || moving(status))
     last_input_ms = now;
 
   // 0x8B is a toggle, so nothing is sent again until its result is known. grblHAL reports |MPG:
@@ -142,7 +144,7 @@ void Controls::pollControl(const PendantInput &in, const machine_status_t &statu
       control_report_asked = true;
       port.realtime(RT_STATUS_ALL);
     }
-  } else if (status.mpg_control && !moving(status) && now - last_input_ms >= CONTROL_TIMEOUT_MS) {
+  } else if (status.mpg_control && now - last_input_ms >= CONTROL_TIMEOUT_MS) {
     stopJogs(status);
     sendControlToggle(status);
   }
@@ -178,8 +180,13 @@ void Controls::onPress(Button b, bool shifted, const machine_status_t &status) {
 void Controls::onRelease(Button b, bool shifted, const machine_status_t &status) {
   if (shifted) {
     const int8_t macro = macroFor(b);
-    if (macro >= 0 && mayCommand(status))
-      port.realtime(RT_MACRO_0 + macro);
+    if (macro >= 0 && mayCommand(status)) {
+      char line[16];
+      snprintf(line, sizeof(line), "G65 P%u", FIRST_MACRO + macro);
+      port.line(line);
+      snprintf(line, sizeof(line), "Macro P%u", FIRST_MACRO + macro);
+      show(line);
+    }
     return;
   }
 
