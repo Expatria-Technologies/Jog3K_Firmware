@@ -1,6 +1,7 @@
 # Builds and tests the hardware independent part of the firmware on a PC (Linux or macOS).
 #   make            all tests, needs Python 3.10 with pyserial for the last one
 #   make unit       only the C++ tests
+#   make simulator SIM=<grblHAL_sim>   against real grblHAL code, see "Connect to the grblHAL simulator" in README.md
 
 SRC := ../../src
 PARSER := ../../lib/grblHAL_MessageParser
@@ -13,7 +14,7 @@ CXXFLAGS += -std=gnu++17
 LOGIC := $(addprefix $(BUILD)/,controls.o arrow_jog.o wheel_jog.o tx_queue.o grbl_messages.o)
 TESTS := $(addprefix $(BUILD)/,test_wheel_jog test_controls)
 
-.PHONY: all unit messages clean
+.PHONY: all unit messages simulator clean
 
 all: unit messages
 
@@ -23,6 +24,9 @@ unit: $(TESTS)
 
 messages: $(BUILD)/virtual_pendant
 	python3 ../../../Python_Host/jog3k_test.py --virtual $(BUILD)/virtual_pendant --check
+
+simulator: $(BUILD)/virtual_pendant
+	python3 test_simulator.py $(BUILD)/virtual_pendant $(SIM)
 
 $(BUILD)/test_%: $(BUILD)/test_%.o $(LOGIC)
 	$(CXX) $(CFLAGS) $^ -o $@

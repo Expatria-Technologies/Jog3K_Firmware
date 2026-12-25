@@ -8,7 +8,7 @@ real-time commands.
 | Folder | Contents |
 | --- | --- |
 | `Jog3K` | Firmware for the RP2040 on controller board rev A3 |
-| `Python_Host` | Test app that plays the part of a grblHAL controller |
+| `Python_Host` | Test app that plays the part of a grblHAL controller, and the link to the grblHAL simulator |
 | `I2C_Host_Bridge` | Old I2C bridge, not used with this firmware |
 
 ## Build
@@ -110,3 +110,21 @@ If the pendant's port disappears, the app says when, waits for it to return and 
 
 Without a pendant, on Linux or macOS: `make -C Jog3K/test/host`. This tests the control logic, compares wheel steps with
 messages recorded from the Modulus code, and runs the same `--check` against the firmware's message code on the PC.
+
+## Connect to the grblHAL simulator
+
+The [grblHAL simulator](https://github.com/Expatria-Technologies/Grblhal_Simulator) runs the real grblHAL code on a PC. The
+pendant is its MPG, and a sender such as gSender can be connected at the same time. This needs the USB device build:
+
+    grblHAL_sim -n -p 2300 -m 2301 -d sd      # sender on port 2300, pendant on 2301, folder sd as SD card
+    python Python_Host/jog3k_to_sim.py        # links the pendant to port 2301 and shows the messages
+
+Connect the sender to `127.0.0.1` port 2300. The pendant also works without one. Both programs can be restarted in any order.
+
+The simulator starts with low limits, 500 mm/min and 10 mm/s². For jogging as on a machine, send it for example `$110=15000`,
+`$111=15000`, `$112=5000`, and `$120`, `$121`, `$122` `=1000`. It keeps them in `EEPROM.DAT`.
+
+Differences from a real controller: Halt during a move stops it, but does not always cause an alarm. The S3 bridge and I2C are not
+part of this test.
+
+To test this without a pendant, on Linux or macOS: `make -C Jog3K/test/host simulator SIM=<path to grblHAL_sim>`.
