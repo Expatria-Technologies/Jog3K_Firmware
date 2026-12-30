@@ -73,7 +73,7 @@ public:
     //This function is also called during destruction.
     void end();
 
-    ~Quadrature_encoder<A_pin, B_pin>();
+    ~Quadrature_encoder();
 
 private:
     static inline volatile int32_t cnt = 0;
@@ -148,16 +148,16 @@ void Quadrature_encoder<A_pin, B_pin>::on_A_change(uint gpio, uint32_t events)
     if (events == GPIO_IRQ_EDGE_RISE)
     {
         if (gpio_get(B_pin))
-            --cnt;
+            cnt = cnt - 1;
         else
-            ++cnt;
+            cnt = cnt + 1;
     }
     else
     {
         if (gpio_get(B_pin))
-            ++cnt;
+            cnt = cnt + 1;
         else
-            --cnt;
+            cnt = cnt - 1;
     }
 }
 
@@ -167,15 +167,15 @@ void Quadrature_encoder<A_pin, B_pin>::on_B_change(uint gpio, uint32_t events)
     if (events == GPIO_IRQ_EDGE_FALL)
     {
         if (gpio_get(A_pin))
-            --cnt;
+            cnt = cnt - 1;
         else
-            ++cnt;
+            cnt = cnt + 1;
     }
     else {
         if (gpio_get(A_pin))
-            ++cnt;
+            cnt = cnt + 1;
         else
-            --cnt;
+            cnt = cnt - 1;
     }
 }
 
