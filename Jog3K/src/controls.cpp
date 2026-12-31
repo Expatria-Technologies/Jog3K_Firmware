@@ -118,7 +118,8 @@ void Controls::toggleControl(const machine_status_t &status) {
   if (status.mpg_control) {
     stopJogs(status);
     sendControlToggle(status);
-  } else if (status.machine_state == STATE_IDLE || status.machine_state == STATE_ALARM)
+  } else if (status.machine_state == STATE_IDLE || status.machine_state == STATE_ALARM ||
+             status.machine_state == STATE_TOOL_CHANGE)  // given by the bridge, not by grblHAL
     sendControlToggle(status);
   else
     show("Control refused: busy");
@@ -348,8 +349,7 @@ void Controls::pollJog(const PendantInput &in, const machine_status_t &status) {
   req.amount = jogAmount();
 
   const bool pressed = req.dir[0] || req.dir[1] || req.dir[2];
-  const bool allowed = status.mpg_control && !control_pending &&
-                       (status.machine_state == STATE_IDLE || status.machine_state == STATE_JOG);
+  const bool allowed = !control_pending && canJog(status);
   // Turning on for a moment after releasing SL1 or SL2 must not move the machine.
   if (in.wheel_counts)
     wheel_turned_ms = now;

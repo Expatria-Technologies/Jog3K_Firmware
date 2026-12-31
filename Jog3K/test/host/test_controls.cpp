@@ -193,6 +193,50 @@ static void test_control_refused() {
   CHECK(std::string(b.display().message) == "Control refused");
 }
 
+static void test_tool_change() {
+  Bench b(STATE_TOOL_CHANGE, false);
+  b.run(300);
+  b.press(BTN_RIGHT);  // not without control
+  b.in.wheel_counts = 8;
+  b.run(500);
+  CHECK(b.take().empty());
+
+  b.in.buttons = 1u << BTN_SL1 | 1u << BTN_SL2;
+  b.tick();
+  CHECK(b.take() == Sent{ "0x8B" });
+  b.status.mpg_control = true;
+  b.in.buttons = 0;
+  b.run(300);
+  CHECK(b.take().empty());
+
+  b.in.wheel_counts = 4;
+  b.tick();
+  Sent sent = b.take();
+  CHECK(sent.size() == 1 && sent[0].rfind("$J=", 0) == 0);
+  b.status.machine_state = STATE_JOG;
+  b.run(200);
+  CHECK(b.take() == Sent{ "0x85" });
+  b.status.machine_state = STATE_TOOL_CHANGE;
+
+  b.press(BTN_SPINDLE);  // jogging only
+  CHECK(b.take().empty());
+
+  // grblHAL turns these on before it returns to the work
+  for (bool machine_status_t::*on : { &machine_status_t::spindle_on, &machine_status_t::flood, &machine_status_t::mist }) {
+    b.status.*on = true;
+    CHECK(!canJog(b.status));
+    b.in.wheel_counts = 8;
+    b.down(BTN_RIGHT);
+    b.up(BTN_RIGHT);
+    b.run(300);
+    CHECK(b.take().empty());
+    b.status.*on = false;
+  }
+
+  b.run(31000);  // released without input here too
+  CHECK(b.take()[0] == "0x8B");
+}
+
 static void test_control_timeout() {
   Bench b;
   b.run(29000);
@@ -555,6 +599,7 @@ int main() {
   test_no_lines_while_running();
   test_take_control();
   test_control_refused();
+  test_tool_change();
   test_control_timeout();
   test_knobs();
   test_running_spindle();
