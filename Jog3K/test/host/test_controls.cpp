@@ -221,18 +221,6 @@ static void test_tool_change() {
   b.press(BTN_SPINDLE);  // jogging only
   CHECK(b.take().empty());
 
-  // grblHAL turns these on before it returns to the work
-  for (bool machine_status_t::*on : { &machine_status_t::spindle_on, &machine_status_t::flood, &machine_status_t::mist }) {
-    b.status.*on = true;
-    CHECK(!canJog(b.status));
-    b.in.wheel_counts = 8;
-    b.down(BTN_RIGHT);
-    b.up(BTN_RIGHT);
-    b.run(300);
-    CHECK(b.take().empty());
-    b.status.*on = false;
-  }
-
   b.run(31000);  // released without input here too
   CHECK(b.take()[0] == "0x8B");
 }

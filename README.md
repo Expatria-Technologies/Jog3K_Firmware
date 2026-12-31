@@ -46,8 +46,6 @@ Halt, hold, cycle start, coolant and overrides work without control. That includ
 with the Spindle button (real-time command `0x9E`). Jogging, home, unlock, macros, and starting or stopping the spindle
 while idle need control.
 
-In a tool change jogging stops while the spindle or coolant is on, because the controller is then about to return to the work.
-
 ## Buttons and knobs
 
 | | Alone | With SL1 | With SL2 |

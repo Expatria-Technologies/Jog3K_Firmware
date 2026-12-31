@@ -71,17 +71,15 @@ struct machine_status_t {
   char message[22];          // one line of the display
 };
 
-/// In a tool change the wheel and the arrows work with control, but not with the spindle or coolant on:
-/// grblHAL is then about to return to the work.
+/// The wheel and the arrows need control, also in a tool change.
 inline bool canJog(const machine_status_t &status) {
   if (!status.mpg_control)
     return false;
   switch (status.machine_state) {
     case STATE_IDLE:
     case STATE_JOG:
-      return true;
     case STATE_TOOL_CHANGE:
-      return !(status.spindle_on || status.flood || status.mist);
+      return true;
     default:
       return false;
   }
