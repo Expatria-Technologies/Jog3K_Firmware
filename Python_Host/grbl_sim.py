@@ -7,6 +7,7 @@ what the write callback is given. Every message is logged, so tests can look at 
 import math
 import re
 from dataclasses import dataclass, field
+from typing import Optional
 
 REALTIME = {
     0x18: "reset",
@@ -62,7 +63,7 @@ class Message:
     time: float
     from_pendant: bool
     text: str
-    code: int | None = None  # set for real-time bytes
+    code: Optional[int] = None  # set for real-time bytes
 
 
 @dataclass
