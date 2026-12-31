@@ -100,7 +100,7 @@ To run a macro that has another number, let the pendant's file call it, for exam
 
 ## Test
 
-With a pendant flashed with the USB device build and connected to a PC (Python 3.10 or later):
+With a pendant flashed with the USB device build and connected to a PC (Python 3.8 or later):
 
     pip install -r Python_Host/requirements.txt
     python Python_Host/jog3k_test.py            # shows all messages, type help for faults to simulate

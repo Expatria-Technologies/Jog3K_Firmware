@@ -8,7 +8,7 @@ Flash the USB device build (pio run -e jog3k_device -t upload), connect the pend
     python jog3k_test.py --virtual <exe>    use the firmware's message code running on this PC,
                                             see Jog3K/test/host. With --check it needs no operator.
 
-Needs Python 3.10 and pyserial.
+Needs Python 3.8 or later and pyserial.
 """
 
 import argparse

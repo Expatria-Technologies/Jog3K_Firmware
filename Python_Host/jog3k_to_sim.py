@@ -8,7 +8,7 @@ for the pendant, then this program:
     grblHAL_sim -n -p 2300 -m 2301
     python jog3k_to_sim.py
 
-Either side may be restarted, the connection is made again. Needs Python 3.10 and pyserial.
+Either side may be restarted, the connection is made again. Needs Python 3.8 or later and pyserial.
 """
 
 import argparse

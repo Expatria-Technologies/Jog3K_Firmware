@@ -1,5 +1,5 @@
 # Builds and tests the hardware independent part of the firmware on a PC (Linux or macOS).
-#   make            all tests, needs Python 3.10 with pyserial for the last one
+#   make            all tests, needs Python 3.8 or later with pyserial for the last one
 #   make unit       only the C++ tests
 #   make simulator SIM=<grblHAL_sim>   against real grblHAL code, see "Connect to the grblHAL simulator" in README.md
 
