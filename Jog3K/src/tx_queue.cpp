@@ -26,10 +26,12 @@ bool TxQueue::line(const char *text) {
 void TxQueue::purgeLines() {
   if (line_count)
     line_count = sent ? 1 : 0;
+  unanswered = 0;
 }
 
 void TxQueue::clear() {
   rt_count = line_count = sent = 0;
+  unanswered = 0;
 }
 
 void TxQueue::pump(writer_t write) {
@@ -40,7 +42,8 @@ void TxQueue::pump(writer_t write) {
     rt_count--;
   }
 
-  while (line_count) {
+  // A started line is always completed
+  while (line_count && (sent || unanswered < MAX_UNANSWERED)) {
     const char *text = &lines[line_tail][sent];
     size_t len = strlen(text), n = write((const uint8_t *)text, len);
 
@@ -48,6 +51,7 @@ void TxQueue::pump(writer_t write) {
     if (n < len)
       return;
     sent = 0;
+    unanswered++;
     line_tail = (line_tail + 1) % NUM_LINES;
     line_count--;
   }

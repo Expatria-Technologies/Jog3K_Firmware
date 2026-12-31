@@ -21,9 +21,24 @@ GrblLink grblLink;
 static TxQueue tx;
 static grbl_data_t *grbl;
 
+// Counts the answers to our lines. The parser does not pass on ok.
+static void countAnswers(int c) {
+  static char start[6];
+  static uint8_t len = 0;
+
+  if (c == '\n' || c == '\r') {
+    if ((len == 2 && memcmp(start, "ok", 2) == 0) || (len == 6 && memcmp(start, "error:", 6) == 0))
+      tx.answered();
+    len = 0;
+  } else if (c >= 0 && len < sizeof(start))
+    start[len++] = c;
+}
+
 // HAL functions for the parser, these replace its weak defaults.
 extern "C" int16_t serial_getC(void) {
-  return usbLinkRead();
+  const int c = usbLinkRead();
+  countAnswers(c);
+  return c;
 }
 
 extern "C" void serial_writeLn(const char *data) {
@@ -71,6 +86,7 @@ void GrblLink::update(bool is_report) {
   if (grbl->changed.reset) {
     need_full = true;
     grbl->mpgMode = false;
+    tx.forgetUnanswered();
   }
 
   grbl->changed.flags = 0;
@@ -137,6 +153,16 @@ void GrblLink::poll(uint32_t now_ms) {
     }
     tx.realtime(full ? RT_STATUS_ALL : RT_STATUS);
   }
+
+  // An answer can get lost, for example when control changes hands. grblHAL is not busy with our lines
+  // when it stays idle, so don't wait for it forever.
+  const uint8_t unanswered = tx.numUnanswered();
+  const bool resting = current.machine_state == STATE_IDLE || current.machine_state == STATE_ALARM;
+  if (unanswered != last_unanswered || !resting) {
+    last_unanswered = unanswered;
+    last_answer_ms = now;
+  } else if (unanswered && now - last_answer_ms >= ANSWER_TIMEOUT_MS)
+    tx.forgetUnanswered();
 
   tx.pump(usbLinkWrite);
 }
