@@ -73,7 +73,7 @@ The jog mode also decides how the wheel moves the machine:
 | --- | --- | --- |
 | Fast | 1, 0.1, 0.01 or 0.001 mm | Follows the speed of the wheel, up to the speed on the display (15000 mm/min) |
 | Slow | 1, 0.1, 0.01 or 0.001 mm | The same with a lower limit (1500 mm/min) |
-| Step | The step on the display | Always 1000 mm/min. Every click is sent as its own move |
+| Step | The step on the display | Always 1000 mm/min. Clicks within 20 ms are sent as one move |
 
 With 1 mm per click, 10 clicks per second or less give 1000 mm/min, 50 give 5000 and 100 give 10000. Smaller steps give
 less in proportion. When the wheel turns faster than the limit allows, the machine moves at the limit and drops the

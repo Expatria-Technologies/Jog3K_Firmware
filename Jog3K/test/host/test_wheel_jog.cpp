@@ -1,5 +1,5 @@
-// Replays wheel input in step mode through WheelJog and compares every message, with its time, to the output
-// recorded from the Modulus code. See data/README.md for how the recording was made.
+// Replays wheel input in step mode through WheelJog and compares the distance moved up to each cancel, and the time
+// of the cancel, to the output recorded from the Modulus code. The number of lines differs, as Modulus does not merge. See data/README.md for how the recording was made.
 
 #include <cmath>
 #include <cstdio>
@@ -45,6 +45,74 @@ struct Turn : WheelJog::Output {
   void jog(char, float d, float f) override { distance += d; feed = f; }
   void cancel() override {}
 };
+
+// Turns the jogs between two cancels into their total distance.
+static std::vector<std::string> summary(const std::vector<std::string> &lines) {
+  std::vector<std::string> result;
+  float distance = 0;
+  const auto flush = [&]() {
+    char text[32];
+    snprintf(text, sizeof(text), "moved %.3f", std::fabs(distance) < 0.0005f ? 0.0f : distance);
+    result.push_back(text);
+    distance = 0;
+  };
+  for (const std::string &line : lines) {
+    const size_t x = line.find(" X");
+    if (line[0] != 'S' && x != std::string::npos)
+      distance += std::stof(line.substr(x + 2));
+    else {
+      flush();
+      result.push_back(line);
+    }
+  }
+  flush();
+  return result;
+}
+
+// Step mode sends the first click at once, then at most a line every 20 ms however fast the wheel turns.
+static bool testStepTraffic() {
+  bool ok = true;
+  for (int clicks_per_s : { 20, 50, 100, 500 }) {
+    Recorder rec;
+    WheelJog wheel(rec, 4);
+    const WheelJog::Selection sel = { WheelJog::STEP, 'X', 0.1f, 1000 };
+    int counts = 0;
+    for (uint32_t t = 0; t < 1000; t += 10) {
+      const int total = 4 + t * clicks_per_s * 4 / 1000;
+      rec.now = 5000 + t;
+      wheel.poll(rec.now, total - counts, sel, true);
+      counts = total;
+    }
+    const size_t most = clicks_per_s < 50 ? clicks_per_s : 50;
+    uint32_t last = 0;
+    bool spaced = true;
+    for (const std::string &line : rec.lines) {
+      const uint32_t ms = std::stoul(line);
+      spaced = spaced && ms - last >= 20;
+      last = ms;
+    }
+    if (rec.lines.empty() || rec.lines[0] != "5000 $J=G91 G21 X0.1000 F1000.0" || rec.lines.size() > most || !spaced) {
+      std::cout << "FAILED step mode, " << clicks_per_s << " clicks/s: " << rec.lines.size() << " lines\n";
+      ok = false;
+    }
+  }
+  if (ok)
+    std::cout << "wheel steps are merged\n";
+  return ok;
+}
+
+// When jogging gets blocked, the last click may or may not have been sent, as the lines go out at other times.
+static bool sameResult(const std::string &scenario, const std::string &a, const std::string &b) {
+  if (a == b)
+    return true;
+  // 1200 clicks/s: Modulus can only send 8 clicks per poll and loses the rest, merged clicks all fit
+  if (scenario.rfind("spin_step", 0) == 0)
+    return a == "moved 360.000";
+  if (scenario.rfind("blocked", 0) != 0 || a.rfind("moved ", 0) != 0 || b.rfind("moved ", 0) != 0)
+    return false;
+  const float step = 0.001f * std::pow(10.0f, scenario.back() - '0');
+  return std::fabs(std::stof(a.substr(6)) - std::stof(b.substr(6))) < 1.01f * step;
+}
 
 static bool near(float a, float b) { return std::fabs(a - b) <= 0.05f * b; }
 
@@ -105,12 +173,18 @@ int main(int argc, char **argv) {
     }
   }
 
+  std::vector<std::string> modulus;
+  while (std::getline(expected, line))
+    modulus.push_back(line);
+  modulus = summary(modulus);
+  rec.lines = summary(rec.lines);
+
   size_t n = 0;
   std::string scenario;
-  while (std::getline(expected, line)) {
+  for (const std::string &line : modulus) {
     if (line[0] == 'S')
       scenario = line.substr(2);
-    if (n >= rec.lines.size() || rec.lines[n] != line) {
+    if (n >= rec.lines.size() || !sameResult(scenario, rec.lines[n], line)) {
       std::cout << "FAILED " << scenario << " message " << n << "\n  Modulus: " << line << "\n  Jog3K:   "
                 << (n < rec.lines.size() ? rec.lines[n] : "(none)") << "\n";
       return 1;
@@ -121,6 +195,7 @@ int main(int argc, char **argv) {
     std::cout << "FAILED, " << n << " messages expected, got " << rec.lines.size() << "\n";
     return 1;
   }
-  std::cout << "wheel steps match Modulus, " << n << " messages\n";
-  return testVelocity() ? 0 : 1;
+  std::cout << "wheel steps match Modulus, " << n << " results\n";
+  const bool traffic = testStepTraffic(), velocity = testVelocity();
+  return traffic && velocity ? 0 : 1;
 }

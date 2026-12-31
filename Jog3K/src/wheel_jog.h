@@ -7,15 +7,16 @@
 /**
  * Handwheel jogging.
  *
- * Step mode is a port of Modulus ext_encoder_jog.zig and ext_encoder_poll_ops.zig, and test/host
- * checks it against output recorded from the Modulus code. The velocity mode is our own. Modulus
+ * Step mode moves the same distance and stops at the same time as Modulus ext_encoder_jog.zig and
+ * ext_encoder_poll_ops.zig, and test/host checks that against output recorded from the Modulus code.
+ * Modulus sends a line for each click, here clicks are merged to save traffic. The velocity mode is our own. Modulus
  * takes the wheel speed from the counts of a single poll, and one count in 10 ms already looks
  * like 25 clicks per second, so its feed is always at the limit.
  */
 class WheelJog {
 public:
   enum Mode : uint8_t {
-    STEP,     // one $J= per click at a fixed feed
+    STEP,     // every click counts, at a fixed feed
     VELOCITY  // feed follows wheel speed up to the limit
   };
 
@@ -64,7 +65,6 @@ private:
   uint32_t last_poll_ms = 0;
   uint32_t last_send_ms = 0;
   uint32_t last_move_ms = 0;
-  uint32_t merge_start_ms = 0;
 
   // The latest clicks, for the wheel speed
   static const uint8_t NUM_TIMES = 16;
