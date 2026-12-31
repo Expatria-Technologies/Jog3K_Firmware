@@ -15,7 +15,7 @@
 class TxQueue {
 public:
   static const size_t MAX_LINE = 64;   // including the newline
-  static const size_t NUM_LINES = 40;  // one full STEP queue (32 clicks) and some spare
+  static const size_t NUM_LINES = 40;  // 0.8 s of wheel jogs
   static const size_t NUM_REALTIME = 64;
   static const uint8_t MAX_UNANSWERED = 8;  // together far less than the 1 KB input buffer of grblHAL
 

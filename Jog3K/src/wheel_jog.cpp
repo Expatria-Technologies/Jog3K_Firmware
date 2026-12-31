@@ -6,9 +6,8 @@ namespace {
 
 const uint32_t NOMINAL_POLL_MS = 20;  // used when the measured time is unusable
 const uint32_t STOP_MS = 100;         // jog is cancelled this long after the last wheel count
-const uint32_t MERGE_MS = 20;         // clicks within this time are merged, STEP still sends a line for each
-const int32_t MAX_PENDING = 32;       // clicks queued in STEP mode
-const uint8_t MAX_LINES = 8;          // STEP lines sent per poll
+const uint32_t MERGE_MS = 20;         // at most one line in this time, clicks in between are merged
+const int32_t MAX_PENDING = 32;       // clicks merged into one line in STEP mode
 
 const uint32_t SPEED_WINDOW_MS = 100; // time over which the wheel speed is averaged
 const float FEED_MARGIN = 1.67f;      // feed above the speed of the wheel, so that the machine keeps up
@@ -49,16 +48,12 @@ int32_t WheelJog::clicks(int32_t counts) {
 }
 
 void WheelJog::drainSteps(uint32_t now_ms, const Selection &sel) {
-  if (merge_start_ms != 0 && now_ms - merge_start_ms < MERGE_MS)
+  if (last_send_ms != 0 && now_ms - last_send_ms < MERGE_MS)
     return;
 
-  for (uint8_t n = 0; pending != 0 && n < MAX_LINES; n++) {
-    send(sel, pending > 0 ? sel.step : -sel.step, sel.max_feed);
-    pending += pending > 0 ? -1 : 1;
-  }
+  send(sel, (float)pending * sel.step, sel.max_feed);
+  pending = 0;
   last_send_ms = now_ms;
-  if (pending == 0)
-    merge_start_ms = 0;
 }
 
 // The clicks of a wheel with detents come in bursts, so speed is measured from click to click. The
@@ -128,8 +123,6 @@ void WheelJog::poll(uint32_t now_ms, int32_t counts, const Selection &sel, bool 
     if (sel.mode == STEP) {
       const int32_t n = clicks(counts);
       if (n != 0) {
-        if (pending == 0)
-          merge_start_ms = now_ms;
         pending += n;
         if (pending > MAX_PENDING)
           pending = MAX_PENDING;
@@ -154,7 +147,6 @@ void WheelJog::poll(uint32_t now_ms, int32_t counts, const Selection &sel, bool 
   } else if (last_move_ms == 0 || now_ms - last_move_ms >= STOP_MS) {
     // The wheel has stopped: unsent clicks are discarded, never sent late.
     pending = remainder = 0;
-    merge_start_ms = 0;
     if (sel.mode != STEP)
       last_sign = 0;
     cancel();
