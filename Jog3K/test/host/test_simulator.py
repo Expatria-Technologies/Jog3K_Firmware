@@ -164,10 +164,25 @@ class Test:
 
     def wheel_jogs(self):
         self.pendant.do(*["wheel 4", 0.05] * 10)
+        wait("the wheel moves the machine", lambda: self.sender.position()[0] > 10)
+        time.sleep(0.5)  # it is still idle in the pendant's last report
         self.pendant.expect(state=IDLE)
         x = self.sender.position()[0]
         assert 10 < x <= 20, f"X is {x} after 10 clicks of 1 mm from 10"
         self.pendant.expect(x=x)
+
+    def cancel_stops_queued_steps(self):
+        # 1 mm steps at 1000 mm/min take 60 ms. These come much faster, for long enough to fill grblHAL's buffers
+        self.pendant.do("press sl1", "feed 2", 0.05, "release sl1", 0.5)
+        x = self.sender.position()[0]
+        self.pendant.do(*["wheel 4", 0.01] * 300)
+        time.sleep(1)
+        stopped = self.sender.position()[0]
+        assert stopped > x + 20, f"moved only {stopped - x} mm"
+        time.sleep(0.5)
+        assert self.sender.position()[0] == stopped, "still moving 1 s after the wheel stopped"
+        self.pendant.expect(state=IDLE)
+        self.pendant.do("press sl1", "feed -2", 0.05, "release sl1", 0.5)
 
     def arrow_jogs_until_released(self):
         self.pendant.do("press up", 1, "release up")
@@ -260,7 +275,7 @@ class Test:
         self.pendant.expect(control=True)
 
     STEPS = [works_without_sender, sender_connects, no_jog_without_control, takes_control, wheel_jogs,
-             arrow_jogs_until_released, arrow_steps, overrides, spindle_and_coolant, sender_is_locked_out, halt,
+             cancel_stops_queued_steps, arrow_jogs_until_released, arrow_steps, overrides, spindle_and_coolant, sender_is_locked_out, halt,
              releases_control, pendant_during_a_job, sender_returns, pendant_returns]
 
 

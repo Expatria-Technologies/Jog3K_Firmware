@@ -512,6 +512,39 @@ static void test_tx_queue() {
   CHECK(tx.line(std::string(TxQueue::MAX_LINE - 2, 'x').c_str()));
 }
 
+static void test_tx_unanswered() {
+  TxQueue tx;
+  std::string sent;
+  for (int i = 0; i < TxQueue::MAX_UNANSWERED; i++) {
+    tx.line("a");
+    sent += "a\n";
+  }
+  tx.line("b");
+  tx.line("c");
+  written.clear();
+  room = 1000;
+  tx.pump(limitedWrite);
+  CHECK(written == sent);
+
+  // Each answer lets one more line go
+  tx.answered();
+  tx.pump(limitedWrite);
+  CHECK(written == sent + "b\n");
+
+  // A cancel is not held back, drops what waits here and starts a new count
+  tx.purgeLines();
+  tx.realtime(0x85);
+  tx.line("d");
+  tx.pump(limitedWrite);
+  CHECK(written == sent + "b\n\x85" "d\n");
+  CHECK(tx.numUnanswered() == 1);
+
+  // Late answers to dropped lines do no harm
+  for (int i = 0; i < 20; i++)
+    tx.answered();
+  CHECK(tx.numUnanswered() == 0);
+}
+
 int main() {
   test_plain_buttons();
   test_shifted_buttons();
@@ -536,6 +569,7 @@ int main() {
   test_jog_format();
   test_announcement();
   test_tx_queue();
+  test_tx_unanswered();
   printf("%s\n", failures ? "FAILED" : "all control tests passed");
   return failures != 0;
 }

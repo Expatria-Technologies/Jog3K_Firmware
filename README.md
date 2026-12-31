@@ -79,6 +79,10 @@ With 1 mm per click, 10 clicks per second or less give 1000 mm/min, 50 give 5000
 less in proportion. When the wheel turns faster than the limit allows, the machine moves at the limit and drops the
 clicks it cannot follow, so it does not run on afterwards.
 
+Step mode sends at most 8 lines ahead of the controller's `ok`, so that a jog cancel is never stuck behind a full input
+buffer. Clicks the machine cannot keep up with wait in the pendant. They are dropped when its queue is full or the wheel
+stops, so the machine moves less far than the wheel was turned.
+
 Hold SL1 and turn the spindle knob to change the distance per click in any mode. The bottom line of the display shows it
 for a moment.
 
