@@ -71,4 +71,18 @@ struct machine_status_t {
   char message[22];          // one line of the display
 };
 
+/// The wheel and the arrows need control, also in a tool change.
+inline bool canJog(const machine_status_t &status) {
+  if (!status.mpg_control)
+    return false;
+  switch (status.machine_state) {
+    case STATE_IDLE:
+    case STATE_JOG:
+    case STATE_TOOL_CHANGE:
+      return true;
+    default:
+      return false;
+  }
+}
+
 #endif

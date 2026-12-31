@@ -39,7 +39,8 @@ Hold SL1 while switching on to test the LEDs: they light one by one, with their 
 ## Taking control
 
 Press **SL1 and SL2 together** to take control of the machine, and again to release it. It is also released after 30 seconds
-without input or motion. The controller only grants control when idle or in alarm. The bottom line of the display shows who has control.
+without input or motion. The controller only grants control when idle or in alarm. During a tool change the S3 bridge
+gives control instead, for jogging only. It ends with the tool change. The bottom line of the display shows who has control.
 
 Halt, hold, cycle start, coolant and overrides work without control. That includes stopping the spindle during a feed hold
 with the Spindle button (real-time command `0x9E`). Jogging, home, unlock, macros, and starting or stopping the spindle

@@ -109,9 +109,12 @@ static const uint16_t *feedIcon(const machine_status_t &status) {
     case STATE_DISCONNECTED: return disconnected;
     case STATE_CYCLE: return playbutton;
     case STATE_HOLD: return pausebutton;
+    case STATE_TOOL_CHANGE:
+      if (!canJog(status))
+        return stopbutton;
+      // fall through
     case STATE_IDLE:
     case STATE_JOG:
-    case STATE_TOOL_CHANGE:
       switch (status.jog_mode.mode) {
         case JOGMODE_FAST: return hare;
         case JOGMODE_SLOW: return turtle;
@@ -121,13 +124,14 @@ static const uint16_t *feedIcon(const machine_status_t &status) {
   }
 }
 
-static bool canJog(machine_state_t state) {
-  return state == STATE_IDLE || state == STATE_JOG || state == STATE_TOOL_CHANGE;
+// Idle shows the selections without control as well.
+static bool showsJog(const machine_status_t &status) {
+  return status.machine_state == STATE_IDLE || status.machine_state == STATE_JOG || canJog(status);
 }
 
 static void drawFeed(const machine_status_t &status, bool all) {
   // The step or speed of the next jog while jogging is possible, otherwise the current feed rate.
-  const bool jog = canJog(status.machine_state);
+  const bool jog = showsJog(status);
   const float value = jog ? status.jog_stepsize : status.feed_rate;
   const uint16_t *icon = feedIcon(status);
   // Up to 5 characters, with decimals for the slow jog speeds and the steps
