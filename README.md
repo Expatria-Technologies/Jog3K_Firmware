@@ -33,6 +33,9 @@ The host build and the S3 bridge exchange numbered packets with a checksum, and 
 bridge confirms it (`src/usb_packet.h`). **Flash the pendant and the bridge together** when this changes, otherwise they
 do not connect.
 
+When a packet had to be sent again, the bottom line shows for 10 seconds how many of all packets since power-up that were,
+for example `Resent 3/4120`. It is green while the pendant has control.
+
 Debug output is on GPIO 0, 115200 baud, transmit only.
 
 If the firmware crashes, the pendant restarts and the bottom line of the display shows `Crash` until a button is pressed.

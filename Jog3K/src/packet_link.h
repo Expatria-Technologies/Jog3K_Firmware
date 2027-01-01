@@ -43,6 +43,10 @@ public:
   /// True if the bridge has answered.
   bool ready() const { return welcomed; }
 
+  /// Packets sent since power-up, and how many of those were sent again.
+  uint32_t numSent() const { return sent; }
+  uint32_t numResent() const { return resent; }
+
   /// True if the text of another packet can be received.
   bool canReceive() const { return rx_count + USB_PACKET_MAX_DATA < sizeof(rx); }
 
@@ -75,6 +79,7 @@ private:
   uint32_t now = 0;
   bool welcomed = false;
   uint32_t hello_ms = 0;
+  uint32_t sent = 0, resent = 0;
 
   Outgoing realtime, line;
   uint8_t waiting[USB_PACKET_MAX_DATA];  // real-time characters for the next packet
