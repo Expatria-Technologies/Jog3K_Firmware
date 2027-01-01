@@ -123,6 +123,15 @@ void WheelJog::poll(uint32_t now_ms, int32_t counts, const Selection &sel, bool 
     if (sel.mode == STEP) {
       const int32_t n = clicks(counts);
       if (n != 0) {
+        // The controller can have many seconds of moves queued. Without a cancel it would finish those
+        // first, and as the wheel keeps turning it is not seen as stopped either.
+        const int32_t sign = n > 0 ? 1 : -1;
+        if (last_sign != 0 && sign != last_sign) {
+          cancel();
+          pending = 0;
+        }
+        last_sign = sign;
+
         pending += n;
         if (pending > MAX_PENDING)
           pending = MAX_PENDING;
@@ -147,8 +156,7 @@ void WheelJog::poll(uint32_t now_ms, int32_t counts, const Selection &sel, bool 
   } else if (last_move_ms == 0 || now_ms - last_move_ms >= STOP_MS) {
     // The wheel has stopped: unsent clicks are discarded, never sent late.
     pending = remainder = 0;
-    if (sel.mode != STEP)
-      last_sign = 0;
+    last_sign = 0;
     cancel();
   }
 

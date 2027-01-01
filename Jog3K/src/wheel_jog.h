@@ -9,9 +9,11 @@
  *
  * Step mode moves the same distance and stops at the same time as Modulus ext_encoder_jog.zig and
  * ext_encoder_poll_ops.zig, and test/host checks that against output recorded from the Modulus code.
- * Modulus sends a line for each click, here clicks are merged to save traffic. The velocity mode is our own. Modulus
- * takes the wheel speed from the counts of a single poll, and one count in 10 ms already looks
- * like 25 clicks per second, so its feed is always at the limit.
+ * There are two differences. Modulus sends a line for each click, here clicks are merged to save traffic.
+ * And here a change of direction cancels the jog.
+ *
+ * The velocity mode is our own. Modulus takes the wheel speed from the counts of a single poll, and one
+ * count in 10 ms already looks like 25 clicks per second, so its feed is always at the limit.
  */
 class WheelJog {
 public:

@@ -6,6 +6,6 @@ Modulus-Firmware at commit 26e0ca9 with its default settings, built with Zig 0.1
 message it sent was written out with the time of the poll.
 
 The test compares the distance between cancels and the times of the cancels, not each line, because Jog3K
-merges clicks.
+merges clicks. The scenarios with reversals are left out, because Jog3K cancels the jog there and Modulus does not.
 
 Only the step scenarios are kept. The feed in fast and slow mode is not taken from Modulus, see `wheel_jog.h`.
