@@ -111,6 +111,7 @@ static void line_sent_again() {
   CHECK(l.send("$J=X2\n") == 0);
   l.run(20);
   CHECK(l.received() == "$J=X1\n");
+  CHECK(l.packets.numSent() == 2 && l.packets.numResent() == 1);
   l.run(200);
   CHECK(l.received() == "");
 }

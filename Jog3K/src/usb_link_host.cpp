@@ -78,6 +78,11 @@ size_t usbLinkWrite(const uint8_t *data, size_t len) {
   return connected() ? packets.write(data, len) : 0;
 }
 
+void usbLinkCounts(uint32_t &sent, uint32_t &resent) {
+  sent = packets.numSent();
+  resent = packets.numResent();
+}
+
 void usbLinkDropLine() {
   packets.dropLine();
 }

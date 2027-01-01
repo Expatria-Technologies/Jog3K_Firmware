@@ -24,6 +24,9 @@ void PacketLink::send(Outgoing &out) {
   if (out.sent ? now - out.sent_ms < RESEND_MS || !port.empty() : port.space() < out.size)
     return;
   port.write(out.packet, out.size);
+  sent++;
+  if (out.sent)
+    resent++;
   out.sent = true;
   out.sent_ms = now;
 }

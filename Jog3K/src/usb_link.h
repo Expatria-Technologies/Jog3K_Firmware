@@ -27,6 +27,9 @@ int usbLinkRead();
 /// accepted. As host that is all or nothing, and the bridge has to confirm them.
 size_t usbLinkWrite(const uint8_t *data, size_t len);
 
+/// Packets sent to the bridge, and how many of those were sent again. Both 0 as device.
+void usbLinkCounts(uint32_t &sent, uint32_t &resent);
+
 /// Call it when queued lines are dropped: a line that is not confirmed is then not sent again.
 void usbLinkDropLine();
 

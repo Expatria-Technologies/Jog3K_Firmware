@@ -235,12 +235,14 @@ static const char *usbText(usb_state_t state) {
   }
 }
 
-// The bottom line shows messages from the controls, otherwise who has control.
+// The bottom line shows messages from the controls, otherwise who has control. For a moment after a USB
+// packet was sent again it shows the number of those instead, still in green with control.
 static void drawInfo(const machine_status_t &status, bool all) {
   static char shown[INFO_CHARS + 1];
+  static size_t shown_green = 0;
   static const char CONTROL[] = " CONTROL ";
   char text[INFO_CHARS + 1];
-  bool control = false;
+  size_t green = 0;  // characters
 
   if (status.message[0])
     snprintf(text, sizeof(text), "%s", status.message);
@@ -248,16 +250,22 @@ static void drawInfo(const machine_status_t &status, bool all) {
     snprintf(text, sizeof(text), "%s", usbText(status.usb_state));
   else if (status.machine_state == STATE_DISCONNECTED)
     snprintf(text, sizeof(text), "No reply from grblHAL");
-  else {
-    control = status.mpg_control;
-    snprintf(text, sizeof(text), "%-10s Rapid %3u%%", control ? CONTROL : "No control", status.rapid_override);
+  else if (status.show_resent) {
+    snprintf(text, sizeof(text), " Resent %lu/%lu ", (unsigned long)status.packets_resent,
+             (unsigned long)status.packets_sent);
+    green = status.mpg_control ? strlen(text) : 0;
+  } else {
+    green = status.mpg_control ? sizeof(CONTROL) - 1 : 0;
+    snprintf(text, sizeof(text), "%-10s Rapid %3u%%", green ? CONTROL : "No control", status.rapid_override);
   }
 
-  if (all || strcmp(text, shown)) {
+  if (all || green != shown_green || strcmp(text, shown)) {
     printLine(0, INFO_Y, INFO_CHARS, text);
-    if (control)
-      printLine(0, INFO_Y, sizeof(CONTROL) - 1, CONTROL, BLACK, GREEN);
     strcpy(shown, text);
+    shown_green = green;
+    text[green] = '\0';
+    if (green)
+      printLine(0, INFO_Y, green, text, BLACK, GREEN);
   }
 }
 

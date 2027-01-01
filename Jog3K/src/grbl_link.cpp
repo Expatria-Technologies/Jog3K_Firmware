@@ -128,6 +128,16 @@ void GrblLink::poll(uint32_t now_ms) {
 
   usbLinkTask();
 
+  uint32_t sent, resent;
+  usbLinkCounts(sent, resent);
+  if (resent != current.packets_resent) {
+    current.packets_sent = sent;
+    current.packets_resent = resent;
+    current.show_resent = true;
+    last_resent_ms = now;
+  } else if (now - last_resent_ms >= SHOW_RESENT_MS)
+    current.show_resent = false;
+
   current.usb_state = usbLinkState();
   const bool usb = current.usb_state == USB_READY;
   if (usb != usb_connected) {

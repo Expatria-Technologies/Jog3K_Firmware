@@ -17,6 +17,8 @@ public:
   static const uint32_t TIMEOUT_MS = 3000;       // without a report the pendant is disconnected
   static const uint32_t JOB_TIMEOUT_MS = 30000;  // the same while a job is running
 
+  static const uint32_t SHOW_RESENT_MS = 10000;  // the display shows the count this long after a resend
+
   static const uint32_t ANSWER_TIMEOUT_MS = 500;  // wait for ok while the machine is idle
 
   void begin();
@@ -45,6 +47,7 @@ private:
   uint32_t last_full_ms = 0;
   uint32_t last_report_ms = 0;
   uint32_t last_answer_ms = 0;
+  uint32_t last_resent_ms = 0;
   uint8_t last_unanswered = 0;
   bool usb_connected = false;
   bool need_full = true;

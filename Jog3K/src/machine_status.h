@@ -64,6 +64,11 @@ struct machine_status_t {
   machine_coords_t coordinate;
   uint32_t reports;          // number of status reports received
 
+  // USB packets to the bridge since power-up, as counted when one was last sent again
+  uint32_t packets_sent;
+  uint32_t packets_resent;
+  bool show_resent;          // that was a moment ago
+
   // From the pendant's own controls
   jog_mode_t jog_mode;
   float jog_stepsize;        // mm/min for fast and slow, mm for step

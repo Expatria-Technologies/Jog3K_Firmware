@@ -42,6 +42,10 @@ size_t usbLinkWrite(const uint8_t *data, size_t len) {
   return len ? Serial.write(data, len) : 0;
 }
 
+void usbLinkCounts(uint32_t &sent, uint32_t &resent) {
+  sent = resent = 0;
+}
+
 void usbLinkDropLine() {
   // Nothing is sent again here.
 }
