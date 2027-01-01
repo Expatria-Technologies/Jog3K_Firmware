@@ -143,10 +143,12 @@ void GrblLink::poll(uint32_t now_ms) {
   if (current.machine_state != STATE_DISCONNECTED && now - last_report_ms >= timeout)
     disconnect();
 
-  if (now - last_request_ms >= POLL_MS) {
+  // Ask for everything once per connection, repeated until there is an answer.
+  const bool full = (need_full || current.machine_state == STATE_DISCONNECTED) && now - last_full_ms >= 1000;
+  const uint32_t interval = current.mpg_control || current.machine_state == STATE_TOOL_CHANGE ? FAST_POLL_MS : POLL_MS;
+  const uint32_t since_request = now - last_request_ms;
+  if (full || since_request >= KEEPALIVE_MS || (since_request >= interval && now - last_report_ms >= interval)) {
     last_request_ms = now;
-    // Ask for everything once per connection, repeated until there is an answer.
-    const bool full = (need_full || current.machine_state == STATE_DISCONNECTED) && now - last_full_ms >= 1000;
     if (full) {
       last_full_ms = now;
       need_full = false;

@@ -10,7 +10,10 @@
 /// There is one parser, so there can only be one link.
 class GrblLink : public GrblPort {
 public:
-  static const uint32_t POLL_MS = 100;
+  // A report is only requested when none has arrived for this long, whoever asked for it.
+  static const uint32_t POLL_MS = 300;
+  static const uint32_t FAST_POLL_MS = 100;      // the same with control and in a tool change
+  static const uint32_t KEEPALIVE_MS = 1000;     // always sent, the S3 bridge drops a pendant that is silent for 3 s
   static const uint32_t TIMEOUT_MS = 3000;       // without a report the pendant is disconnected
   static const uint32_t JOB_TIMEOUT_MS = 30000;  // the same while a job is running
 
