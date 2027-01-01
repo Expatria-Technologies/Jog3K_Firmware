@@ -17,11 +17,72 @@
 
 #include "controls.h"
 #include "grbl_link.h"
+#include "model_bridge.h"
+#include "packet_link.h"
 #include "usb_link.h"
 
 static int port = -1;
 
+static uint32_t millis() {
+  using namespace std::chrono;
+  static const auto t0 = steady_clock::now();
+  return 1000 + duration_cast<milliseconds>(steady_clock::now() - t0).count();
+}
+
 void usbLinkBegin() {}
+
+#if JOG3K_USB_HOST
+
+// Packets to a model of the bridge, which is in this program and loses some of them.
+
+static ModelBridge bridge;
+
+class ModelPort : public PacketLink::Port {
+public:
+  size_t space() override { return 128; }
+  bool empty() override { return true; }
+  void clear() override {}
+  void write(const uint8_t *data, size_t len) override {
+    if (rand() % 20)
+      while (len--)
+        bridge.from_pendant(*data++, millis());
+  }
+};
+
+static ModelPort usb;
+static PacketLink packets(usb);
+
+void usbLinkTask() {
+  const uint32_t now = millis();
+  static bool started = false;
+  if (!started)
+    packets.restart(now);
+  started = true;
+
+  char buf[256];
+  const ssize_t n = packets.canReceive() ? read(port, buf, sizeof(buf)) : 0;
+  if (n > 0)
+    bridge.from_grbl(std::string(buf, n));
+  bridge.poll(now);
+  if (!bridge.received.empty()) {
+    const ssize_t written = write(port, bridge.received.data(), bridge.received.size());
+    if (written > 0)
+      bridge.received.erase(0, written);
+  }
+  while (packets.canReceive() && !bridge.output.empty()) {
+    packets.receive(bridge.output[0], now);
+    bridge.output.erase(0, 1);
+  }
+  packets.poll(now);
+}
+
+usb_state_t usbLinkState() { return packets.ready() ? USB_READY : USB_NO_ANSWER; }
+int usbLinkRead() { return packets.read(); }
+size_t usbLinkWrite(const uint8_t *data, size_t len) { return packets.write(data, len); }
+void usbLinkDropLine() { packets.dropLine(); }
+
+#else
+
 void usbLinkTask() {}
 
 usb_state_t usbLinkState() {
@@ -38,6 +99,10 @@ size_t usbLinkWrite(const uint8_t *data, size_t len) {
   const ssize_t n = write(port, data, len > 7 ? 7 : len);
   return n > 0 ? n : 0;
 }
+
+void usbLinkDropLine() {}
+
+#endif
 
 static int buttonNumber(const std::string &name) {
   static const char *const names[NUM_BUTTONS] = { "halt", "hold", "start", "spindle", "mist", "flood", "home",
@@ -63,12 +128,6 @@ static void show() {
 }
 
 Controls controls(grblLink);
-
-static uint32_t millis() {
-  using namespace std::chrono;
-  static const auto t0 = steady_clock::now();
-  return 1000 + duration_cast<milliseconds>(steady_clock::now() - t0).count();
-}
 
 int main(int argc, char **argv) {
   if (argc != 2 || (port = open(argv[1], O_RDWR | O_NOCTTY | O_NONBLOCK)) < 0) {

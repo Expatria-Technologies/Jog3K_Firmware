@@ -24,9 +24,14 @@ Without a USB connection the bottom line of the display shows how far it gets:
 | Display | Meaning |
 | --- | --- |
 | `USB: no bridge found` | Host build. No USB serial device is connected. A PC never sees this build |
+| `No reply from grblHAL` | Host build: the bridge does not answer, or its firmware does not match the pendant's. Both builds: no status reports |
 | `USB: nothing from PC` | Device build. No request from the PC: check the cable, connector and port |
 | `USB: setup unfinished` | Device build. The PC has seen the pendant, but setting it up failed |
 | `USB ok, port not open` | Device build. Start the test app |
+
+The host build and the S3 bridge exchange numbered packets with a checksum, and the pendant sends a packet again until the
+bridge confirms it (`src/usb_packet.h`). **Flash the pendant and the bridge together** when this changes, otherwise they
+do not connect.
 
 Debug output is on GPIO 0, 115200 baud, transmit only.
 
@@ -115,7 +120,7 @@ With a pendant flashed with the USB device build and connected to a PC (Python 3
 If the pendant's port disappears, the app says when, waits for it to return and carries on.
 
 Without a pendant, on Linux or macOS: `make -C Jog3K/test/host`. This tests the control logic, compares wheel steps with
-messages recorded from the Modulus code, and runs the same `--check` against the firmware's message code on the PC.
+messages recorded from the Modulus code, tests the packets over a link with faults, and runs the same `--check` against the firmware's message code on the PC.
 
 ## Connect to the grblHAL simulator
 

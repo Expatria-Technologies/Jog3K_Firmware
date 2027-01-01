@@ -21,6 +21,7 @@ enum machine_state_t : uint8_t {
 enum usb_state_t : uint8_t {
   USB_STARTING = 0,   // core 0 has not reported yet
   USB_NO_DEVICE,      // host build: no bridge found
+  USB_NO_ANSWER,      // host build: the bridge does not answer, or its firmware does not match
   USB_NO_SIGNAL,      // device build: the PC has not sent anything
   USB_NOT_READY,      // device build: the PC has seen the pendant but has not finished setting it up
   USB_PORT_CLOSED,    // device build: no program has opened the port

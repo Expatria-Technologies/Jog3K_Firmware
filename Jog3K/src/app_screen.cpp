@@ -227,6 +227,7 @@ static void drawOverrides(const machine_status_t &status, bool all) {
 static const char *usbText(usb_state_t state) {
   switch (state) {
     case USB_NO_DEVICE: return "USB: no bridge found";
+    case USB_NO_ANSWER: return "No reply from grblHAL";
     case USB_NO_SIGNAL: return "USB: nothing from PC";
     case USB_NOT_READY: return "USB: setup unfinished";
     case USB_PORT_CLOSED: return "USB ok, port not open";
