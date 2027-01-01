@@ -182,6 +182,15 @@ class Test:
         time.sleep(0.5)
         assert self.sender.position()[0] == stopped, "still moving 1 s after the wheel stopped"
         self.pendant.expect(state=IDLE)
+
+        # The same while the wheel turns back without a pause. The moves that are queued must not be finished first
+        self.pendant.do(*["wheel 4", 0.01] * 300)
+        turned = self.sender.position()[0]
+        self.pendant.do(*["wheel -4", 0.01] * 150)
+        x = self.sender.position()[0]
+        assert x < turned, f"still going the old way after turning back, {turned} to {x} mm"
+        time.sleep(0.5)
+        self.pendant.expect(state=IDLE)
         self.pendant.do("press sl1", "feed -2", 0.05, "release sl1", 0.5)
 
     def arrow_jogs_until_released(self):

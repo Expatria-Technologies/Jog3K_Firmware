@@ -65,7 +65,8 @@ while idle need control.
 | Raise, Lower | Jog Z+, Z- | Macro P3004, P3005 | Same as SL1 |
 
 Halt, hold and cycle start act when pressed, the other buttons when released. Arrow buttons jog while they are held, or
-move one step in step mode. Jogging with the wheel stops 100 ms after the wheel does.
+move one step in step mode. Jogging with the wheel stops 100 ms after the wheel does,
+and at once when the wheel changes direction.
 After turning the wheel with SL1 or SL2 held, it only jogs again once it has rested for a quarter of a second.
 
 The jog mode also decides how the wheel moves the machine:

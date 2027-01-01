@@ -46,10 +46,16 @@ struct Turn : WheelJog::Output {
   void cancel() override {}
 };
 
-// Turns the jogs between two cancels into their total distance.
+// Modulus does not cancel in step mode when the wheel reverses, so these have no common result.
+static bool reverses(const std::string &line) {
+  return line.rfind("S reverse", 0) == 0 || line.rfind("S random", 0) == 0;
+}
+
+// Turns the jogs between two cancels into their total distance. Leaves out the scenarios with reversals.
 static std::vector<std::string> summary(const std::vector<std::string> &lines) {
   std::vector<std::string> result;
   float distance = 0;
+  bool skip = false;
   const auto flush = [&]() {
     char text[32];
     snprintf(text, sizeof(text), "moved %.3f", std::fabs(distance) < 0.0005f ? 0.0f : distance);
@@ -58,6 +64,16 @@ static std::vector<std::string> summary(const std::vector<std::string> &lines) {
   };
   for (const std::string &line : lines) {
     const size_t x = line.find(" X");
+    if (line[0] == 'S') {
+      if (!skip)
+        flush();
+      skip = reverses(line);
+      if (!skip)
+        result.push_back(line);
+      continue;
+    }
+    if (skip)
+      continue;
     if (line[0] != 'S' && x != std::string::npos)
       distance += std::stof(line.substr(x + 2));
     else {
@@ -65,7 +81,8 @@ static std::vector<std::string> summary(const std::vector<std::string> &lines) {
       result.push_back(line);
     }
   }
-  flush();
+  if (!skip)
+    flush();
   return result;
 }
 
@@ -112,6 +129,30 @@ static bool sameResult(const std::string &scenario, const std::string &a, const 
     return false;
   const float step = 0.001f * std::pow(10.0f, scenario.back() - '0');
   return std::fabs(std::stof(a.substr(6)) - std::stof(b.substr(6))) < 1.01f * step;
+}
+
+// A change of direction cancels at once: the moves queued in the old direction can take many seconds.
+static bool testStepReversal() {
+  Recorder rec;
+  WheelJog wheel(rec, 4);
+  const WheelJog::Selection sel = { WheelJog::STEP, 'X', 1, 1000 };
+  const int counts[] = { 4, 0, 4, 4, -2, 2, -2, -2, -4, 0 };
+  for (int c : counts) {
+    rec.now += 10;
+    wheel.poll(rec.now, c, sel, true);
+  }
+  // Less than a click backwards is not a change of direction. The click waiting at 40 ms had not been sent yet.
+  const std::vector<std::string> expected = {
+    "10 $J=G91 G21 X1.0000 F1000.0", "30 $J=G91 G21 X1.0000 F1000.0", "50 $J=G91 G21 X1.0000 F1000.0",
+    "80 0x85", "80 $J=G91 G21 X-1.0000 F1000.0", "100 $J=G91 G21 X-1.0000 F1000.0" };
+  if (rec.lines == expected) {
+    std::cout << "a change of direction cancels\n";
+    return true;
+  }
+  std::cout << "FAILED change of direction:\n";
+  for (const std::string &line : rec.lines)
+    std::cout << "  " << line << "\n";
+  return false;
 }
 
 static bool near(float a, float b) { return std::fabs(a - b) <= 0.05f * b; }
@@ -196,6 +237,6 @@ int main(int argc, char **argv) {
     return 1;
   }
   std::cout << "wheel steps match Modulus, " << n << " results\n";
-  const bool traffic = testStepTraffic(), velocity = testVelocity();
-  return traffic && velocity ? 0 : 1;
+  const bool traffic = testStepTraffic(), reversal = testStepReversal(), velocity = testVelocity();
+  return traffic && reversal && velocity ? 0 : 1;
 }
