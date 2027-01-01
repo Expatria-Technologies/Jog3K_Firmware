@@ -23,7 +23,11 @@ usb_state_t usbLinkState();
 /// Returns the next received byte or -1.
 int usbLinkRead();
 
-/// Never blocks, returns the number of bytes accepted.
+/// Takes a line with its newline, or real-time characters. Never blocks, returns the number of bytes
+/// accepted. As host that is all or nothing, and the bridge has to confirm them.
 size_t usbLinkWrite(const uint8_t *data, size_t len);
+
+/// Call it when queued lines are dropped: a line that is not confirmed is then not sent again.
+void usbLinkDropLine();
 
 #endif

@@ -120,6 +120,7 @@ void GrblLink::disconnect() {
   need_full = true;
   error = 0;
   tx.clear();
+  usbLinkDropLine();
 }
 
 void GrblLink::poll(uint32_t now_ms) {
@@ -185,4 +186,5 @@ bool GrblLink::line(const char *text) {
 
 void GrblLink::purgeLines() {
   tx.purgeLines();
+  usbLinkDropLine();
 }
