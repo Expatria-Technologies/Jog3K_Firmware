@@ -307,14 +307,25 @@ class Check:
 
     # ---- Steps, in this order ----
 
+    def expect_polls(self, low, high, other_reports=False):
+        """Counts the status requests in 2 s, optionally with a report every 100 ms that it did not ask for."""
+        start = len(self.sim.log)
+        for _ in range(20):
+            if other_reports:
+                self.sim.report()
+            self.session.run(0.1)
+        polls = sum(m.code == 0x3F for m in self.sim.log[start:])
+        if not low <= polls <= high:
+            raise Failed(f"{polls} status requests in 2 s, expected {low} to {high}")
+
     def connects(self):
         self.expect("the pendant asks for a full report", lambda: any(m.code == 0x87 for m in self.sim.log), 10)
-        start = len(self.sim.log)
-        self.session.run(2)
-        polls = sum(m.code == 0x3F for m in self.sim.log[start:])
-        if not 15 <= polls <= 25:
-            raise Failed(f"{polls} status requests in 2 s, expected about 20")
+        self.expect_polls(5, 8)
         self.expect_display(state=5, control=False)
+
+    def shares_reports(self):
+        # Not silent, because the S3 bridge would take that for a lost pendant.
+        self.expect_polls(1, 3, other_reports=True)
 
     def no_jog_without_control(self):
         self.ask("Turn the wheel", "wheel 20")
@@ -329,6 +340,7 @@ class Check:
         self.session.run(1.2)
         if self.count(0x8B) != 1:
             raise Failed("the control request was not sent exactly once")
+        self.expect_polls(14, 21)
         self.expect_display(control=True)
 
     def wheel_jogs(self):
@@ -529,8 +541,8 @@ class Check:
         self.session.run(1.5)
         self.expect_display(state=5)
 
-    STEPS = [connects, no_jog_without_control, takes_control, wheel_jogs, selects_axis, arrow_jogs, arrow_steps,
-             feed_override, spindle_override, rapid_override, spindle_speed, spindle, coolant, macro, homes, work_offset,
+    STEPS = [connects, shares_reports, no_jog_without_control, takes_control, wheel_jogs, selects_axis, arrow_jogs,
+             arrow_steps, feed_override, spindle_override, rapid_override, spindle_speed, spindle, coolant, macro, homes, work_offset,
              unlocks_alarm, shows_error, bad_reports, halt, releases_control, other_job, control_times_out,
              lost_connection]
 
